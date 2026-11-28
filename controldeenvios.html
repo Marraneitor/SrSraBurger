@@ -252,14 +252,15 @@
 
         .notification {
             position: fixed;
-            top: 20px;
-            right: 20px;
-            padding: 16px 24px;
+            top: calc(var(--sr-shell-h, 0px) + 12px);
+            right: 16px;
+            max-width: min(420px, calc(100vw - 32px));
+            padding: 14px 20px;
             border-radius: 12px;
             color: white;
             font-weight: 600;
             z-index: 1000;
-            transform: translateX(400px);
+            transform: translateX(calc(100% + 40px));
             transition: transform 0.3s ease;
         }
 
@@ -861,7 +862,8 @@
             // Solo los 'pending' sin confirmar — para alerta sonora/visual
             const newPending = allNewOrders.filter(o => shouldAlertForOrder(o));
 
-            _knownOrderIds = incomingIds;
+            // Acumular (no reemplazar): un pedido que sale de "en curso" y regresa no debe contarse como nuevo
+            incomingIds.forEach(id => _knownOrderIds.add(id));
 
             if (allNewOrders.length) {
                 // ── Notificación WhatsApp para TODOS los pedidos nuevos ────
@@ -1595,7 +1597,11 @@
                 }
                 
                 // Configurar listener en tiempo real
-                unsubscribeOrders = window.firebaseOrderManager.onOrdersChange((firebaseOrders) => {
+                // Solo pedidos en curso: esta vista oculta entregados y cancelados
+                const subscribeOrders = typeof window.firebaseOrderManager.onActiveOrdersChange === 'function'
+                    ? window.firebaseOrderManager.onActiveOrdersChange.bind(window.firebaseOrderManager)
+                    : window.firebaseOrderManager.onOrdersChange.bind(window.firebaseOrderManager);
+                unsubscribeOrders = subscribeOrders((firebaseOrders) => {
                     console.log('📥 Pedidos recibidos de Firebase:', firebaseOrders.length);
                     orders = firebaseOrders;
                     // Detectar llegada de nuevos pedidos y disparar alerta
@@ -3185,54 +3191,13 @@
 
             const payload = { paid: true, paidAt: new Date().toISOString() };
 
-            const canCallApi = (location && (location.protocol === 'http:' || location.protocol === 'https:'));
-            if (canCallApi) {
-                try {
-                    const storedKey = localStorage.getItem('sr_admin_key') || '';
-                    const doRequest = async (key) => {
-                        const r = await fetch('/api/mark-paid', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                ...(key ? { 'x-admin-key': key } : {})
-                            },
-                            body: JSON.stringify({ orderId })
-                        });
-                        const data = await r.json().catch(() => ({}));
-                        return { status: r.status, ok: r.ok, data };
-                    };
-
-                    let apiRes = await doRequest(storedKey);
-                    if (apiRes.status === 401) {
-                        const entered = prompt('Clave admin requerida para marcar PAGADO (ADMIN_KEY):');
-                        const key = (entered || '').trim();
-                        if (key) {
-                            localStorage.setItem('sr_admin_key', key);
-                            apiRes = await doRequest(key);
-                        }
-                    }
-
-                    if (!apiRes.ok || !apiRes.data || apiRes.data.ok !== true) {
-                        throw new Error((apiRes.data && apiRes.data.error) || 'No se pudo marcar como pagado (API)');
-                    }
-
-                    showNotification(
-                        apiRes.data.pointsCredited
-                            ? `Pedido marcado como pagado (+${apiRes.data.pointsAdded || 0} pts)`
-                            : 'Pedido marcado como pagado',
-                        'success'
-                    );
-                    return;
-                } catch (error) {
-                    console.error('Error al marcar como pagado (API):', error);
-                    // Continue below to fallback
-                }
-            }
-
+            // Sin clave ni confirmación: se guarda directo en Firebase y los puntos
+            // se acreditan en el mismo paso (una sola vez por pedido, ver updateOrder).
             if (window.firebaseOrderManager) {
                 try {
-                    await window.firebaseOrderManager.updateOrder(orderId, payload);
-                    showNotification('Pedido marcado como pagado', 'success');
+                    const res = await window.firebaseOrderManager.updateOrder(orderId, payload);
+                    const pts = Number(res && res.pointsAdded) || 0;
+                    showNotification(pts > 0 ? `Pedido marcado como pagado (+${pts} pts)` : 'Pedido marcado como pagado', 'success');
                 } catch (error) {
                     console.error('Error al marcar como pagado:', error);
                     // Revert optimistic change on error
@@ -3425,8 +3390,9 @@
 
                 if (window.firebaseOrderManager) {
                     window.firebaseOrderManager.updateOrder(orderId, payload)
-                        .then(() => {
-                            showNotification('Pedido marcado como entregado', 'success');
+                        .then((res) => {
+                            const pts = Number(res && res.pointsAdded) || 0;
+                            showNotification(pts > 0 ? `Pedido marcado como entregado (+${pts} pts)` : 'Pedido marcado como entregado', 'success');
                         })
                         .catch((error) => {
                             console.error('Error al marcar entregado:', error);

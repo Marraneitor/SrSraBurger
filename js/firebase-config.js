@@ -47,6 +47,119 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
 
+// ===================================================================
+// PUNTOS DE LEALTAD (1 punto por cada $10 del total)
+// Colecciones: clientes (puntos, creditedOrders), unique_phones (teléfono → uid), orders
+// Se acreditan automáticamente cuando el pedido se marca como PAGADO o ENTREGADO (lo que pase primero).
+// Es idempotente: cada pedido suma puntos una sola vez (creditedOrders + pointsCredited).
+// ===================================================================
+function phoneVariants(raw) {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (digits.length < 8) return [];
+    const last10 = digits.slice(-10);
+    return [...new Set([digits, last10, '52' + last10, '521' + last10])];
+}
+
+// Busca un cliente registrado por teléfono (para pedidos sin clienteId, p. ej. pedidos manuales)
+async function findClientUidByPhone(rawPhone) {
+    const variants = phoneVariants(rawPhone);
+    if (!variants.length) return null;
+    for (const v of variants) {
+        try {
+            const snap = await getDoc(doc(db, 'unique_phones', encodeURIComponent(v)));
+            if (snap.exists() && snap.data() && snap.data().uid) return String(snap.data().uid);
+        } catch (_) {}
+    }
+    try {
+        const q = query(collection(db, 'clientes'), where('telefonoDigits', 'in', variants), limit(1));
+        const res = await getDocs(q);
+        if (!res.empty) return res.docs[0].id;
+    } catch (_) {}
+    return null;
+}
+
+function computeOrderPoints(order) {
+    const total = Number(order && order.total);
+    if (Number.isFinite(total) && total > 0) return Math.floor(total / 10);
+    const earned = Number(order && order.pointsEarned);
+    return Number.isFinite(earned) && earned > 0 ? Math.floor(earned) : 0;
+}
+
+// Acredita los puntos de un pedido (una sola vez). Devuelve { added, uid, reason }.
+async function creditOrderPointsOnce(orderId, orderData) {
+    const safeId = String(orderId || '').trim();
+    if (!safeId) return { added: 0, reason: 'missing_order' };
+    const orderRef = doc(db, 'orders', safeId);
+
+    let order = orderData;
+    if (!order) {
+        const snap = await getDoc(orderRef);
+        if (!snap.exists()) return { added: 0, reason: 'order_not_found' };
+        order = snap.data() || {};
+    }
+    if (order.pointsCredited === true) return { added: 0, reason: 'already_credited' };
+    const status = String(order.status || '').toLowerCase();
+    if (status === 'cancelled' || status === 'canceled') return { added: 0, reason: 'cancelled' };
+
+    let uid = String(order.clienteId || '').trim();
+    if (!uid) uid = (await findClientUidByPhone(order.customer && order.customer.phone)) || '';
+    if (!uid) {
+        // Sin cuenta registrada: marcar para no volver a revisarlo en cada carga
+        updateDoc(orderRef, { pointsSkipReason: 'no_client', pointsCheckedAt: serverTimestamp() }).catch(() => {});
+        return { added: 0, reason: 'no_client' };
+    }
+
+    const points = computeOrderPoints(order);
+    const clientRef = doc(db, 'clientes', uid);
+
+    return runTransaction(db, async (tx) => {
+        const clientSnap = await tx.get(clientRef);
+        const orderSnap = await tx.get(orderRef);
+        if (!clientSnap.exists()) return { added: 0, uid, reason: 'client_not_found' };
+        if (orderSnap.exists() && orderSnap.data().pointsCredited === true) return { added: 0, uid, reason: 'already_credited' };
+
+        const client = clientSnap.data() || {};
+        const credited = Array.isArray(client.creditedOrders) ? client.creditedOrders : [];
+        const orderUpdate = { pointsCredited: true, pointsCreditedAt: serverTimestamp(), clienteId: uid, pointsSkipReason: null };
+
+        if (credited.includes(safeId)) {
+            // Ya se había sumado al cliente antes: solo dejar el pedido marcado
+            if (orderSnap.exists()) tx.update(orderRef, orderUpdate);
+            return { added: 0, uid, reason: 'already_in_client' };
+        }
+
+        const current = Number(client.puntos || 0);
+        tx.update(clientRef, {
+            puntos: (Number.isFinite(current) ? current : 0) + points,
+            creditedOrders: arrayUnion(safeId),
+            updatedAt: serverTimestamp()
+        });
+        if (orderSnap.exists()) tx.update(orderRef, { ...orderUpdate, pointsAdded: points, pointsEarned: points });
+        return { added: points, uid, reason: 'ok' };
+    });
+}
+
+// Acredita todos los pedidos cobrados o entregados que quedaron pendientes (histórico o marcados desde otro lado)
+async function creditPendingOrderPoints() {
+    const result = { checked: 0, credited: 0, points: 0, noClient: 0 };
+    const q = query(collection(db, 'orders'), where('pointsCredited', '==', false));
+    const snap = await getDocs(q);
+    for (const d of snap.docs) {
+        const o = d.data() || {};
+        if (String(o.status || '').toLowerCase() !== 'delivered' && o.paid !== true) continue;
+        if (o.pointsSkipReason === 'no_client') continue;
+        result.checked++;
+        try {
+            const r = await creditOrderPointsOnce(d.id, o);
+            if (r.added > 0) { result.credited++; result.points += r.added; }
+            if (r.reason === 'no_client') result.noClient++;
+        } catch (e) {
+            console.warn('[Puntos] No se pudo acreditar el pedido', d.id, e);
+        }
+    }
+    return result;
+}
+
 // Funciones para manejar pedidos en Firebase
 class FirebaseOrderManager {
     constructor() {
@@ -427,7 +540,7 @@ class FirebaseOrderManager {
             const rand = Math.floor(Math.random() * 900) + 100; // 100-999
             const orderNumber = `${yyyy}${mm}${dd}-${rand}`;
 
-            // Calcular puntos (se acreditan automáticamente al crear el pedido)
+            // Calcular puntos (se acreditan automáticamente al cobrar o entregar el pedido)
             const totalNumber = typeof orderData.total === 'number' ? orderData.total : Number(orderData.total || 0);
             const pointsEarned = Math.max(0, Math.floor(totalNumber / 10));
 
@@ -443,7 +556,7 @@ class FirebaseOrderManager {
                 onWaySent: false,
                 arrivedSent: false,
                 paid: false,
-                // Puntos: se guardan como referencia y se acreditan automáticamente (idempotente)
+                // Puntos: se guardan como referencia y se acreditan al cobrar o entregar (idempotente)
                 pointsEarned,
                 pointsCredited: false,
                 pointsAdded: 0,
@@ -453,25 +566,8 @@ class FirebaseOrderManager {
             const docRef = await addDoc(this.ordersCollection, cleanedOrder);
             console.log('✅ Pedido agregado con ID: ', docRef.id);
 
-            // Acreditar puntos al cliente al momento de crear el pedido.
-            // - No depende de que alguien marque "Pagado".
-            // - Es idempotente por orderId (usa creditedOrders en el doc del cliente).
-            try {
-                const uid = String(cleanedOrder.clienteId || '').trim();
-                if (uid) {
-                    const pointsAdded = await this.addPointsFromPaidOrderOnce(totalNumber, uid, docRef.id);
-                    if (Number(pointsAdded || 0) > 0) {
-                        await this.updateOrder(docRef.id, {
-                            pointsCredited: true,
-                            pointsAdded: Number(pointsAdded || 0),
-                            pointsCreditedAt: serverTimestamp(),
-                            pointsEarned
-                        });
-                    }
-                }
-            } catch (e) {
-                console.warn('⚠️ No se pudieron acreditar puntos al crear el pedido:', e);
-            }
+            // Los puntos se acreditan automáticamente al marcar el pedido como PAGADO o ENTREGADO
+            // (ver updateOrder → creditOrderPointsOnce).
 
             // El descuento de inventario se realiza al ENTREGAR el pedido, no al crearlo.
             // Ver: updateOrder con status 'delivered'
@@ -536,6 +632,55 @@ class FirebaseOrderManager {
     }
 
     // Escuchar cambios en tiempo real
+    // Solo pedidos EN CURSO (no entregados ni cancelados). Mucho más liviano que escuchar
+    // todo el historial: Control de envíos y Repartidor solo muestran estos.
+    // Sin orderBy para no requerir índice compuesto; se ordena aquí (más reciente primero).
+    onActiveOrdersChange(callback) {
+        const ACTIVE_STATUSES = ['pending', 'confirmed', 'preparing', 'ready', 'delivering'];
+        const q = query(this.ordersCollection, where('status', 'in', ACTIVE_STATUSES));
+        return onSnapshot(
+            q,
+            (querySnapshot) => {
+                const orders = [];
+                querySnapshot.forEach((d) => {
+                    const data = d.data();
+                    orders.push({
+                        id: d.id,
+                        ...data,
+                        timestamp: data.timestamp?.toDate()?.toISOString() || new Date().toISOString()
+                    });
+                });
+                orders.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
+                callback(orders);
+            },
+            (error) => {
+                console.error('❌ Error escuchando pedidos en curso:', error);
+                try { if (window.showFirebaseError) window.showFirebaseError(error); } catch (_) {}
+                try { callback([]); } catch (_) {}
+            }
+        );
+    }
+
+    // Pedidos desde una fecha (p. ej. "hoy") en tiempo real, para resúmenes
+    onOrdersSinceChange(sinceDate, callback) {
+        const q = query(this.ordersCollection, where('timestamp', '>=', sinceDate), orderBy('timestamp', 'desc'));
+        return onSnapshot(
+            q,
+            (querySnapshot) => {
+                const orders = [];
+                querySnapshot.forEach((d) => {
+                    const data = d.data();
+                    orders.push({ id: d.id, ...data, timestamp: data.timestamp?.toDate()?.toISOString() || new Date().toISOString() });
+                });
+                callback(orders);
+            },
+            (error) => {
+                console.error('❌ Error escuchando pedidos del día:', error);
+                try { callback([]); } catch (_) {}
+            }
+        );
+    }
+
     onOrdersChange(callback) {
         const q = query(this.ordersCollection, orderBy('timestamp', 'desc'));
         return onSnapshot(
@@ -603,6 +748,20 @@ class FirebaseOrderManager {
             const orderRef = doc(db, 'orders', orderId);
             await updateDoc(orderRef, updateData);
             console.log('Pedido actualizado correctamente');
+            const result = { ok: true, pointsAdded: 0 };
+
+            // ── Puntos de lealtad al cobrar o al entregar, lo que pase primero (una sola vez; no bloquea si falla) ──
+            if (String(updateData.status || '').toLowerCase() === 'delivered' || updateData.paid === true) {
+                try {
+                    const r = await creditOrderPointsOnce(orderId);
+                    if (r && r.added > 0) {
+                        result.pointsAdded = r.added;
+                        console.log(`⭐ +${r.added} puntos acreditados al cliente ${r.uid}`);
+                    }
+                } catch (ptsErr) {
+                    console.warn('⚠️ No se pudieron acreditar puntos:', ptsErr);
+                }
+            }
 
             // ── Auto-descuento de inventario al entregar ──
             if (String(updateData.status || '').toLowerCase() === 'delivered') {
@@ -640,6 +799,7 @@ class FirebaseOrderManager {
                     } catch (_) {}
                 }
             }
+            return result;
         } catch (error) {
             console.error('Error actualizando pedido: ', error);
             throw error;
@@ -753,8 +913,11 @@ class FirebaseAdminManager {
                 ...settings,
                 lastUpdated: new Date().toISOString()
             };
-            
-            await setDoc(docRef, settingsToSave);
+
+            // mergeFields: reemplaza SOLO los campos enviados y conserva el resto del documento.
+            // Antes se usaba setDoc sin opciones, lo que borraba ingredientsCatalog/productsRecipes
+            // cada vez que otra página (admin, productos, ingredientes) guardaba sus propios campos.
+            await setDoc(docRef, settingsToSave, { mergeFields: Object.keys(settingsToSave) });
             console.log('Configuraciones guardadas en Firebase');
             return true;
         } catch (error) {
@@ -1355,6 +1518,15 @@ class FirebaseClientManager {
         return allOrders;
     }
 
+    // Puntos: acreditar un pedido / todos los pendientes (ver módulo PUNTOS DE LEALTAD)
+    async creditOrderPoints(orderId) {
+        return creditOrderPointsOnce(orderId);
+    }
+
+    async creditPendingOrderPoints() {
+        return creditPendingOrderPoints();
+    }
+
     // Listado completo de clientes (para panel admin)
     async getAllClients() {
         const snapshot = await getDocs(this.clientsCollection);
@@ -1492,8 +1664,39 @@ class FirebaseClientManager {
         if (!snap.exists()) {
             throw new Error('No se encontró el perfil del cliente.');
         }
+        const data = snap.data() || {};
         await deleteDoc(ref);
+
+        // Liberar teléfono y correo para que puedan registrarse de nuevo
+        const releases = [];
+        const phoneDigits = this.normalizePhoneDigits(data.telefonoDigits || data.telefono);
+        if (phoneDigits) releases.push(doc(this.db, 'unique_phones', this.encodeKey(phoneDigits)));
+        const email = this.normalizeEmail(data.correo);
+        if (email) releases.push(doc(this.db, 'unique_emails', this.encodeKey(email)));
+        for (const r of releases) {
+            try {
+                const s = await getDoc(r);
+                if (s.exists() && String((s.data() || {}).uid || '') === String(uid)) await deleteDoc(r);
+            } catch (e) {
+                console.warn('No se pudo liberar el registro único:', r.path, e);
+            }
+        }
         return true;
+    }
+
+    // Listener en tiempo real de todos los clientes registrados (panel de clientes)
+    onClientsChange(callback) {
+        return onSnapshot(
+            this.clientsCollection,
+            (snapshot) => {
+                const list = [];
+                snapshot.forEach((docSnap) => list.push({ id: docSnap.id, ...docSnap.data() }));
+                callback(list);
+            },
+            (error) => {
+                console.error('❌ Error escuchando clientes:', error);
+            }
+        );
     }
 
     // Resetear puntos de un cliente (por ejemplo, desde panel admin)

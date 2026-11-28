@@ -3192,39 +3192,7 @@
         </div>
     </div>
 
-    <!-- Modal: registro / bienvenida (solo usuarios SIN sesión) -->
-    <div id="register-cta-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] hidden items-center justify-center p-4">
-        <div class="glass-effect rounded-2xl shadow-2xl w-full max-w-md mx-auto border border-white/10 bg-slate-950/85 text-slate-100">
-            <div class="p-4 border-b flex items-start justify-between gap-3">
-                <div>
-                    <h3 class="text-2xl sm:text-3xl font-extrabold text-slate-100 leading-tight">🎁 10% en tu primera compra</h3>
-                    <p class="text-base sm:text-lg text-slate-200 mt-1">Solo necesitas crear tu cuenta.</p>
-                </div>
-                <button id="register-cta-close" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/15 flex items-center justify-center" aria-label="Cerrar">
-                    <i class="fas fa-times text-slate-200"></i>
-                </button>
-            </div>
-            <div class="p-4">
-                <div class="p-4 rounded-2xl border border-white/10 bg-white/10">
-                    <p class="text-lg font-extrabold text-slate-100">Activa tu descuento en 10 segundos</p>
-                    <div class="mt-2 space-y-1 text-sm sm:text-base text-slate-100">
-                        <p><span class="font-bold">1)</span> Toca <span class="font-bold">“Ir a Mi cuenta”</span></p>
-                        <p><span class="font-bold">2)</span> Regístrate o inicia sesión</p>
-                        <p><span class="font-bold">3)</span> Vuelve y se aplicará en tu primera compra</p>
-                    </div>
-                </div>
-
-                <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <a id="register-cta-go" href="cliente.html" class="w-full bg-[#FFB300] text-[#212121] font-extrabold py-3 rounded-xl text-center hover:bg-[#FFA000] transition">
-                        Ir a Mi cuenta
-                    </a>
-                    <button id="register-cta-later" type="button" class="w-full bg-white/10 text-slate-100 font-bold py-3 rounded-xl hover:bg-white/15 transition">
-                        Ahora no
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
+    <!-- (Se quitó el aviso "10% en tu primera compra": esta página es solo para el administrador) -->
 
     <!-- Modal de Mapa Grande - RESPONSIVE MEJORADO v8 -->
     <div id="map-modal" class="fixed inset-0 bg-black/80 z-[100] hidden items-center justify-center p-0">
@@ -5855,10 +5823,10 @@
 
           function getAdminKey() {
             let k = '';
-            try { k = sessionStorage.getItem('sr_admin_key') || ''; } catch (_) {}
+            try { k = localStorage.getItem('sr_admin_key') || ''; } catch (_) {}
             if (!k) {
               k = window.prompt('ADMIN_KEY del servidor:');
-              if (k) { try { sessionStorage.setItem('sr_admin_key', k.trim()); } catch (_) {} return k.trim(); }
+              if (k) { try { localStorage.setItem('sr_admin_key', k.trim()); } catch (_) {} return k.trim(); }
               return '';
             }
             return k;
@@ -6146,7 +6114,7 @@
 
           // Arrancar polling del badge en cuanto carga la página (si hay admin key)
           try {
-            const hasKey = !!(sessionStorage.getItem('sr_admin_key') || '').trim();
+            const hasKey = !!(localStorage.getItem('sr_admin_key') || '').trim();
             if (hasKey) startBadgePolling();
           } catch (_) {}
 

@@ -601,8 +601,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 productOrder: sanitizeProductOrderForAllCategories(adminSettings.productOrder || {}),
                 productInfoOverrides: adminSettings.productInfoOverrides || {},
                 customizeButtonOverrides: adminSettings.customizeButtonOverrides || {},
-                specificationsOverrides: adminSettings.specificationsOverrides || {},
-                productionCosts: adminSettings.productionCosts || {}
+                specificationsOverrides: adminSettings.specificationsOverrides || {}
+                // productionCosts NO se guarda aquí: lo administra Productos.html.
+                // Guardarlo desde admin sobrescribía costos con una copia vieja.
             });
 
             console.log('📡 Guardando en Firebase...', payload);

@@ -186,7 +186,10 @@
       }
 
       setStatus('Conectando con Firebase…', 'info');
-      unsubscribe = window.firebaseOrderManager.onOrdersChange((firebaseOrders) => {
+      const subscribe = typeof window.firebaseOrderManager.onActiveOrdersChange === 'function'
+        ? window.firebaseOrderManager.onActiveOrdersChange.bind(window.firebaseOrderManager)
+        : window.firebaseOrderManager.onOrdersChange.bind(window.firebaseOrderManager);
+      unsubscribe = subscribe((firebaseOrders) => {
         setStatus('Conectado • actualizando pedidos en tiempo real', 'success');
         renderOrders(firebaseOrders);
       });

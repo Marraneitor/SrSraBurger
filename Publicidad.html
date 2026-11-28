@@ -27,7 +27,7 @@
         </div>
       </div>
       <div class="flex items-center gap-3 text-xs">
-        <a href="clientes-admin.html" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center gap-1">
+        <a href="clientes.html" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center gap-1">
           <i class="fas fa-users"></i><span>Clientes</span>
         </a>
         <a href="paginaburger.html" class="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 flex items-center gap-1">
@@ -38,24 +38,6 @@
   </header>
 
   <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
-
-    <!-- Guard ADMIN -->
-    <section id="admin-guard" class="bg-red-950/40 border border-red-800 text-red-100 rounded-2xl p-4">
-      <div class="flex items-start gap-3">
-        <i class="fas fa-lock text-xl mt-0.5"></i>
-        <div class="flex-1 space-y-2">
-          <p class="font-semibold mb-1">Acceso solo para administrador</p>
-          <p class="text-xs">Ingresa la contraseña de administrador para acceder a Publicidad.</p>
-          <form id="admin-login-form" class="flex flex-col sm:flex-row gap-2 text-xs">
-            <input id="admin-password" type="password" autocomplete="off" placeholder="Contraseña de administrador"
-              class="flex-1 px-3 py-1.5 rounded-lg bg-slate-950 border border-red-400/60 text-red-50 placeholder:text-red-200/60 focus:outline-none focus:ring-1 focus:ring-red-400" />
-            <button type="submit" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold flex items-center gap-1">
-              <i class="fas fa-unlock"></i><span>Entrar</span>
-            </button>
-          </form>
-        </div>
-      </div>
-    </section>
 
     <!-- Estado WhatsApp -->
     <section id="wa-status-card" class="hidden bg-slate-900/60 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3">
@@ -213,7 +195,6 @@
   <script>
     (function () {
       'use strict';
-      const ADMIN_PASS = '3141592';
       const byId = (id) => document.getElementById(id);
       const show = (el) => el && el.classList.remove('hidden');
       const hide = (el) => el && el.classList.add('hidden');
@@ -232,11 +213,11 @@
 
       function getOrPromptAdminKey() {
         let key = '';
-        try { key = sessionStorage.getItem('sr_admin_key') || ''; } catch (_) {}
+        try { key = localStorage.getItem('sr_admin_key') || ''; } catch (_) {}
         if (!key) {
-          key = window.prompt('Para enviar promociones: ingresa la ADMIN_KEY del servidor.');
+          key = window.prompt('Clave del servidor (ADMIN_KEY). Se pide una sola vez en este dispositivo:');
           if (!key) return null;
-          try { sessionStorage.setItem('sr_admin_key', key); } catch (_) {}
+          try { localStorage.setItem('sr_admin_key', key); } catch (_) {}
         }
         return key;
       }
@@ -370,7 +351,7 @@
           });
           const d = await r.json().catch(() => ({}));
           if (r.status === 401) {
-            try { sessionStorage.removeItem('sr_admin_key'); } catch (_) {}
+            try { localStorage.removeItem('sr_admin_key'); } catch (_) {}
             setAiBusy(false, '');
             aiStatus.textContent = 'ADMIN_KEY incorrecta. Vuelve a intentarlo.';
             aiStatus.className = 'text-[11px] text-red-300';
@@ -453,14 +434,16 @@
       }
 
       async function loadPhoneAuthUsers() {
-        const key = getOrPromptAdminKey();
+        // Al abrir la página no se pide clave: solo se usa si ya está guardada en este dispositivo
+        let key = '';
+        try { key = localStorage.getItem('sr_admin_key') || ''; } catch (_) {}
         if (!key) return [];
         try {
           const r = await fetch('/api/admin/phone-users', { headers: { 'x-admin-key': key } });
           const d = await r.json().catch(() => ({}));
           if (!r.ok || !d.ok) {
             if (r.status === 401 || r.status === 503) {
-              try { sessionStorage.removeItem('sr_admin_key'); } catch (_) {}
+              try { localStorage.removeItem('sr_admin_key'); } catch (_) {}
             }
             return [];
           }
@@ -644,21 +627,12 @@
         waitForClientManager(() => loadAllContacts());
       }
 
-      document.addEventListener('DOMContentLoaded', () => {
-        const form = byId('admin-login-form');
-        const passInput = byId('admin-password');
-        form.addEventListener('submit', (ev) => {
-          ev.preventDefault();
-          const v = (passInput.value || '').trim();
-          if (v === ADMIN_PASS) {
-            unlockAdmin();
-          } else {
-            alert('Contraseña de administrador incorrecta.');
-            passInput.focus(); passInput.select();
-          }
-        });
-        passInput.focus();
-      });
+      // Sin contraseña: el panel abre directo (uso personal del administrador)
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', unlockAdmin);
+      } else {
+        unlockAdmin();
+      }
     })();
   </script>
 </body>
