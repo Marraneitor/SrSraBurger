@@ -1,15 +1,55 @@
+// Shell de navegación compartido para todas las páginas internas (admin).
+// - Barra superior fija de una sola línea + menú lateral agrupado por secciones.
+// - Misma navegación en todas las pestañas para que se sienta como una sola plataforma.
+// - Expone window.srAdminKey: la clave del servidor (ADMIN_KEY) se pide UNA sola vez
+//   por dispositivo y se recuerda, en lugar de pedir contraseña en cada página.
 (function () {
+  // ── Clave del servidor (recordada en este dispositivo) ──────────────────────
+  const ADMIN_KEY_STORAGE = 'sr_admin_key';
+  function readKey() {
+    try {
+      const stored = localStorage.getItem(ADMIN_KEY_STORAGE) || '';
+      if (stored) return stored;
+      // Migrar claves viejas guardadas solo por sesión
+      const legacy = sessionStorage.getItem(ADMIN_KEY_STORAGE) || '';
+      if (legacy) localStorage.setItem(ADMIN_KEY_STORAGE, legacy);
+      return legacy;
+    } catch (_) {
+      return '';
+    }
+  }
+  window.srAdminKey = {
+    get: () => readKey().trim(),
+    has: () => !!readKey().trim(),
+    set(value) {
+      try { localStorage.setItem(ADMIN_KEY_STORAGE, String(value || '').trim()); } catch (_) {}
+    },
+    clear() {
+      try { localStorage.removeItem(ADMIN_KEY_STORAGE); sessionStorage.removeItem(ADMIN_KEY_STORAGE); } catch (_) {}
+    },
+    // Devuelve la clave guardada o la pide una sola vez (queda guardada en el dispositivo)
+    ensure(message) {
+      let key = readKey().trim();
+      if (key) return key;
+      key = String(window.prompt(message || 'Clave del servidor (ADMIN_KEY). Se pedirá solo una vez en este dispositivo:') || '').trim();
+      if (key) window.srAdminKey.set(key);
+      return key;
+    },
+    headers(extra) {
+      const key = readKey().trim();
+      return Object.assign({}, extra || {}, key ? { 'x-admin-key': key } : {});
+    }
+  };
+
   try {
     const current = (location.pathname.split('/').pop() || '').toLowerCase();
 
-    // IMPORTANT: Never show the internal navigation shell on customer-facing pages.
-    const blockedPages = new Set(['', 'index.html', 'paginaburger.html', 'tuenvio.html']);
+    // Nunca mostrar la navegación interna en páginas de clientes.
+    const blockedPages = new Set(['', 'index.html', 'paginaburger.html', 'tuenvio.html', 'cliente.html']);
     if (blockedPages.has(current)) return;
 
     const html = document.documentElement;
     const body = document.body;
-
-    // Allow explicit opt-out per page.
     if (
       (html && html.getAttribute('data-sr-shell') === '0') ||
       (body && body.getAttribute('data-sr-shell') === '0')
@@ -18,67 +58,62 @@
     }
 
     html.classList.add('sr-dark');
-    if (body) body.classList.add('sr-app');
+    if (body) body.classList.add('sr-app', 'sr-has-shell');
 
-    const links = [
-      { href: 'master.html', label: 'Master' },
-      { href: 'admin.html', label: 'Admin' },
-      { href: 'pedido-manual.html', label: 'Pedidos' },
-      { href: 'controldeenvios.html', label: 'Envíos' },
-      { href: 'repartidor.html', label: 'Repartidor' },
-      { href: 'paginaburger.html', label: 'Menú' },
-      { href: 'Codigos.html', label: 'Códigos' },
-      { href: 'data.html', label: 'Data' },
-      { href: 'Historialdepedidos.html', label: 'Historial' },
-      { href: 'insumosgastados.html', label: 'Insumos' },
-      { href: 'itemsvendidos.html', label: 'Items' },
-      { href: 'Ganancias.html', label: 'Ganancias' },
-      { href: 'Productos.html', label: 'Productos' },
-      { href: 'ingredientes.html', label: 'Ingredientes' },
-      { href: 'inventario.html', label: 'Inventario' },
-      { href: 'clientes-admin.html', label: 'Clientes' },
-      { href: 'Publicidad.html', label: 'Publicidad' },
-      { href: 'notifi.html', label: 'Notifi' }
+    // Navegación agrupada (mismo orden y nombres que el Centro de Control)
+    const groups = [
+      {
+        title: 'Operación',
+        links: [
+          { href: 'pedido-manual.html', label: 'Pedidos', icon: 'fa-clipboard-check' },
+          { href: 'controldeenvios.html', label: 'Control de envíos', icon: 'fa-motorcycle' },
+          { href: 'repartidor.html', label: 'Repartidor', icon: 'fa-route' },
+          { href: 'notifi.html', label: 'WhatsApp', icon: 'fa-comments' },
+          { href: 'botconf.html', label: 'Bot / IA', icon: 'fa-robot' }
+        ]
+      },
+      {
+        title: 'Clientes',
+        links: [
+          { href: 'clientes.html', label: 'Clientes y puntos', icon: 'fa-users', also: ['clientes-admin.html'] },
+          { href: 'Codigos.html', label: 'Códigos de descuento', icon: 'fa-ticket' },
+          { href: 'Publicidad.html', label: 'Publicidad', icon: 'fa-bullhorn' }
+        ]
+      },
+      {
+        title: 'Menú, costos e inventario',
+        links: [
+          { href: 'admin.html', label: 'Menú y servicio', icon: 'fa-sliders' },
+          { href: 'Productos.html', label: 'Productos y costos', icon: 'fa-burger' },
+          { href: 'ingredientes.html', label: 'Ingredientes', icon: 'fa-carrot' },
+          { href: 'inventario.html', label: 'Inventario', icon: 'fa-boxes-stacked' },
+          { href: 'admin-burger-images.html', label: 'Imágenes del menú', icon: 'fa-images' }
+        ]
+      },
+      {
+        title: 'Reportes',
+        links: [
+          { href: 'data.html', label: 'Estadísticas', icon: 'fa-chart-line' },
+          { href: 'Ganancias.html', label: 'Ganancias', icon: 'fa-sack-dollar' },
+          { href: 'itemsvendidos.html', label: 'Ítems vendidos', icon: 'fa-ranking-star' },
+          { href: 'insumosgastados.html', label: 'Insumos gastados', icon: 'fa-fire' },
+          { href: 'Historialdepedidos.html', label: 'Historial', icon: 'fa-clock-rotate-left' }
+        ]
+      },
+      {
+        title: 'Ajustes',
+        links: [
+          { href: 'configuracion.html', label: 'Configuración', icon: 'fa-gear' },
+          { href: 'paginaburger.html', label: 'Ver página web', icon: 'fa-store', external: true }
+        ]
+      }
     ];
 
-    const header = document.createElement('header');
-    header.className = 'sr-topbar';
-    const NAV_PREF_KEY = 'sr_shell_nav_hidden';
-
-    const title = String(document.title || '').replace(/\s+[-–—].*$/, '').trim();
-
-    header.innerHTML = `
-      <div class="sr-topbar__inner">
-        <div class="sr-topbar__head">
-          <a class="sr-brand" href="master.html" aria-label="Ir a Master">SR &amp; SRA <span>BURGER</span></a>
-          <div class="sr-topbar__meta" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
-        </div>
-        <button class="sr-topbar__toggle" type="button" aria-label="Abrir menu" aria-controls="sr-main-nav" aria-expanded="false">
-          <span class="sr-topbar__toggle-icon" aria-hidden="true">☰</span>
-          <span>Menu</span>
-        </button>
-        <button class="sr-topbar__collapse" type="button" aria-label="Ocultar menu" aria-pressed="false" title="Ocultar o mostrar menu">
-          <span class="sr-topbar__collapse-icon" aria-hidden="true">◂</span>
-        </button>
-        <nav class="sr-topbar__nav" id="sr-main-nav" aria-label="Navegación principal">
-          ${links
-            .map((l) => {
-              const isActive = current === String(l.href).toLowerCase();
-              const cls = 'sr-nav-link' + (isActive ? ' is-active' : '');
-              return `<a class="${cls}" href="${l.href}">${escapeHtml(l.label)}</a>`;
-            })
-            .join('')}
-        </nav>
-      </div>
-      <div class="sr-topbar__overlay" aria-hidden="true"></div>
-      <button class="sr-fab sr-admin-fab" type="button" aria-label="Accesos rapidos" aria-controls="sr-fab-panel" aria-expanded="false">+</button>
-      <div class="sr-fab-panel" id="sr-fab-panel" aria-hidden="true">
-        <a class="sr-fab-link" href="pedido-manual.html">Pedidos</a>
-        <a class="sr-fab-link" href="controldeenvios.html">Envios</a>
-        <a class="sr-fab-link" href="notifi.html">Notifi</a>
-        <a class="sr-fab-link" href="admin.html">Admin</a>
-      </div>
-    `;
+    const quickLinks = [
+      { href: 'pedido-manual.html', label: 'Pedidos', icon: 'fa-clipboard-check' },
+      { href: 'controldeenvios.html', label: 'Envíos', icon: 'fa-motorcycle' },
+      { href: 'clientes.html', label: 'Clientes', icon: 'fa-users' }
+    ];
 
     function escapeHtml(s) {
       return String(s || '')
@@ -89,113 +124,126 @@
         .replace(/'/g, '&#39;');
     }
 
-    if (document.body) {
+    const isActive = (l) => [l.href].concat(l.also || []).some((h) => String(h).toLowerCase() === current);
+
+    let pageLabel = '';
+    groups.forEach((g) => g.links.forEach((l) => { if (!pageLabel && isActive(l)) pageLabel = l.label; }));
+    if (!pageLabel) pageLabel = String(document.title || '').replace(/\s+[-–—|].*$/, '').trim();
+
+    const brandName = (window.RESTAURANT_CONFIG && window.RESTAURANT_CONFIG.name) || 'SR & SRA BURGER';
+
+    const header = document.createElement('header');
+    header.className = 'sr-shell';
+    header.setAttribute('data-sr-shell-bar', '1');
+    header.innerHTML = `
+      <div class="sr-shell__bar">
+        <button class="sr-shell__menu-btn" type="button" aria-label="Abrir menú" aria-controls="sr-shell-drawer" aria-expanded="false">
+          <i class="fa-solid fa-bars" aria-hidden="true"></i>
+        </button>
+        <a class="sr-shell__brand" href="master.html" aria-label="Ir al Centro de Control">
+          <span class="sr-shell__logo" aria-hidden="true"><i class="fa-solid fa-burger"></i></span>
+          <span class="sr-shell__brand-name">${escapeHtml(brandName)}</span>
+        </a>
+        <span class="sr-shell__sep" aria-hidden="true">/</span>
+        <span class="sr-shell__page" title="${escapeHtml(pageLabel)}">${escapeHtml(pageLabel)}</span>
+        <nav class="sr-shell__quick" aria-label="Accesos rápidos">
+          ${quickLinks
+            .map((l) => `<a class="sr-shell__quick-link${isActive(l) ? ' is-active' : ''}" href="${l.href}" title="${escapeHtml(l.label)}"><i class="fa-solid ${l.icon}" aria-hidden="true"></i><span>${escapeHtml(l.label)}</span></a>`)
+            .join('')}
+        </nav>
+      </div>
+    `;
+
+    // El menú lateral va fuera de la barra: un ancestro con backdrop-filter rompería position: fixed
+    const drawerWrap = document.createElement('div');
+    drawerWrap.className = 'sr-shell-layer';
+    drawerWrap.innerHTML = `
+      <div class="sr-shell__overlay" aria-hidden="true"></div>
+      <aside class="sr-shell__drawer" id="sr-shell-drawer" aria-label="Navegación principal" aria-hidden="true">
+        <div class="sr-shell__drawer-head">
+          <a class="sr-shell__home${current === 'master.html' ? ' is-active' : ''}" href="master.html">
+            <i class="fa-solid fa-house" aria-hidden="true"></i><span>Centro de Control</span>
+          </a>
+          <button class="sr-shell__close" type="button" aria-label="Cerrar menú"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        <div class="sr-shell__groups">
+          ${groups
+            .map((g) => `
+              <div class="sr-shell__group">
+                <div class="sr-shell__group-title">${escapeHtml(g.title)}</div>
+                ${g.links
+                  .map((l) => `<a class="sr-shell__link${isActive(l) ? ' is-active' : ''}" href="${l.href}"${l.external ? ' target="_blank" rel="noopener"' : ''}${isActive(l) ? ' aria-current="page"' : ''}><i class="fa-solid ${l.icon}" aria-hidden="true"></i><span>${escapeHtml(l.label)}</span>${l.external ? '<i class="fa-solid fa-arrow-up-right-from-square sr-shell__ext" aria-hidden="true"></i>' : ''}</a>`)
+                  .join('')}
+              </div>`)
+            .join('')}
+        </div>
+        <div class="sr-shell__drawer-foot">
+          <button class="sr-shell__key-btn" type="button">
+            <i class="fa-solid fa-key" aria-hidden="true"></i>
+            <span class="sr-shell__key-label"></span>
+          </button>
+        </div>
+      </aside>
+    `;
+
+    function mount() {
+      if (!document.body || document.querySelector('[data-sr-shell-bar]')) return;
+      document.body.classList.add('sr-app', 'sr-has-shell');
       document.body.prepend(header);
+      document.body.appendChild(drawerWrap);
 
-      const nav = header.querySelector('.sr-topbar__nav');
-      const toggle = header.querySelector('.sr-topbar__toggle');
-      const collapseBtn = header.querySelector('.sr-topbar__collapse');
-      const overlay = header.querySelector('.sr-topbar__overlay');
-      const fab = header.querySelector('.sr-admin-fab');
-      const fabPanel = header.querySelector('.sr-fab-panel');
+      const menuBtn = header.querySelector('.sr-shell__menu-btn');
+      const closeBtn = drawerWrap.querySelector('.sr-shell__close');
+      const overlay = drawerWrap.querySelector('.sr-shell__overlay');
+      const drawer = drawerWrap.querySelector('.sr-shell__drawer');
+      const keyBtn = drawerWrap.querySelector('.sr-shell__key-btn');
+      const keyLabel = drawerWrap.querySelector('.sr-shell__key-label');
 
-      const setNavOpen = (isOpen) => {
-        document.body.classList.toggle('sr-nav-open', isOpen);
-        if (toggle) toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-      };
-
-      const setFabOpen = (isOpen) => {
-        document.body.classList.toggle('sr-fab-open', isOpen);
-        if (fab) fab.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-        if (fabPanel) fabPanel.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
-      };
-
-      const setNavCollapsed = (isCollapsed) => {
-        document.body.classList.toggle('sr-nav-collapsed', isCollapsed);
-        if (collapseBtn) {
-          const icon = collapseBtn.querySelector('.sr-topbar__collapse-icon');
-          collapseBtn.setAttribute('aria-pressed', isCollapsed ? 'true' : 'false');
-          collapseBtn.setAttribute('aria-label', isCollapsed ? 'Mostrar menu' : 'Ocultar menu');
-          collapseBtn.setAttribute('title', isCollapsed ? 'Mostrar menu' : 'Ocultar menu');
-          if (icon) icon.textContent = isCollapsed ? '▸' : '◂';
+      const setOpen = (open) => {
+        document.body.classList.toggle('sr-shell-open', open);
+        menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+        if (open) {
+          const active = drawer.querySelector('.sr-shell__link.is-active') || drawer.querySelector('.sr-shell__link');
+          if (active) setTimeout(() => active.focus({ preventScroll: false }), 50);
         }
-        if (isCollapsed) setNavOpen(false);
-        try { localStorage.setItem(NAV_PREF_KEY, isCollapsed ? '1' : '0'); } catch (_) {}
       };
 
-      if (toggle) {
-        toggle.addEventListener('click', () => {
-          if (document.body.classList.contains('sr-nav-collapsed')) {
-            setNavCollapsed(false);
-          }
-          const willOpen = !document.body.classList.contains('sr-nav-open');
-          if (willOpen) setFabOpen(false);
-          setNavOpen(willOpen);
-        });
-      }
+      const renderKey = () => {
+        keyLabel.textContent = window.srAdminKey.has()
+          ? 'Clave del servidor guardada'
+          : 'Guardar clave del servidor';
+        keyBtn.classList.toggle('is-set', window.srAdminKey.has());
+      };
 
-      if (collapseBtn) {
-        collapseBtn.addEventListener('click', () => {
-          const willCollapse = !document.body.classList.contains('sr-nav-collapsed');
-          setFabOpen(false);
-          setNavCollapsed(willCollapse);
-        });
-      }
-
-      if (overlay) {
-        overlay.addEventListener('click', () => {
-          setNavOpen(false);
-          setFabOpen(false);
-        });
-      }
-
-      if (nav) {
-        nav.querySelectorAll('a').forEach((a) => {
-          a.addEventListener('click', () => {
-            setNavOpen(false);
-            setFabOpen(false);
-          });
-        });
-      }
-
-      if (fab) {
-        fab.addEventListener('click', () => {
-          const willOpen = !document.body.classList.contains('sr-fab-open');
-          if (willOpen) setNavOpen(false);
-          setFabOpen(willOpen);
-        });
-      }
-
-      if (fabPanel) {
-        fabPanel.querySelectorAll('a').forEach((a) => {
-          a.addEventListener('click', () => setFabOpen(false));
-        });
-      }
-
+      menuBtn.addEventListener('click', () => setOpen(!document.body.classList.contains('sr-shell-open')));
+      closeBtn.addEventListener('click', () => setOpen(false));
+      overlay.addEventListener('click', () => setOpen(false));
+      drawer.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setOpen(false)));
       document.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Escape') {
-          setNavOpen(false);
-          setFabOpen(false);
+        if (ev.key === 'Escape' && document.body.classList.contains('sr-shell-open')) {
+          setOpen(false);
+          menuBtn.focus();
         }
       });
 
-      window.addEventListener('resize', () => {
-        if (window.innerWidth > 980) {
-          setNavOpen(false);
-          setFabOpen(false);
-        }
+      keyBtn.addEventListener('click', () => {
+        const hasKey = window.srAdminKey.has();
+        const msg = hasKey
+          ? 'Clave del servidor guardada en este dispositivo.\nEscribe una nueva para reemplazarla, o deja vacío y acepta para borrarla:'
+          : 'Clave del servidor (ADMIN_KEY). Se usa para WhatsApp, marcar pagado y publicidad. Se guarda en este dispositivo:';
+        const value = window.prompt(msg, '');
+        if (value === null) return;
+        if (String(value).trim()) window.srAdminKey.set(value);
+        else window.srAdminKey.clear();
+        renderKey();
       });
 
-      try {
-        const savedPref = localStorage.getItem(NAV_PREF_KEY);
-        const initialCollapsed = savedPref == null
-          ? window.innerWidth <= 980
-          : savedPref === '1';
-        setNavCollapsed(initialCollapsed);
-      } catch (_) {
-        setNavCollapsed(window.innerWidth <= 980);
-      }
+      renderKey();
     }
+
+    if (document.body) mount();
+    else document.addEventListener('DOMContentLoaded', mount);
   } catch (_) {
     // noop
   }

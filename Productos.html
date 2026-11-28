@@ -115,6 +115,7 @@
 
       const FIREBASE_ING_KEY = 'ingredientsCatalog';
       const FIREBASE_RECIPES_KEY = 'productsRecipes';
+      const RECIPES_BACKUP_KEY = 'sr_products_recipes_backup_v1';
 
       let firebaseSettings = null;
       let productionCosts = {};
@@ -122,6 +123,21 @@
       let productsRecipes = {};
 
       let saveTimer = null;
+
+      // Solo enviar a Firebase los campos que administra esta página (recetas y costos).
+      // Así no se pisan cambios hechos en Admin o Ingredientes con una copia vieja.
+      function pickOwnSettings(obj) {
+        const out = {};
+        if (obj && obj[FIREBASE_RECIPES_KEY] !== undefined) out[FIREBASE_RECIPES_KEY] = obj[FIREBASE_RECIPES_KEY];
+        if (obj && obj.productionCosts !== undefined) out.productionCosts = obj.productionCosts;
+        // Respaldo local de recetas: permite recuperarlas si el documento de Firebase se daña.
+        try {
+          if (out[FIREBASE_RECIPES_KEY] && Object.keys(out[FIREBASE_RECIPES_KEY]).length) {
+            localStorage.setItem(RECIPES_BACKUP_KEY, JSON.stringify(out[FIREBASE_RECIPES_KEY]));
+          }
+        } catch (_) {}
+        return out;
+      }
 
       function setStatus(msg, type) {
         const el = document.getElementById('status');
@@ -469,7 +485,7 @@
               next.productionCosts = prodCosts;
             }
 
-            await window.firebaseManager.saveSettings(next);
+            await window.firebaseManager.saveSettings(pickOwnSettings(next));
             firebaseSettings = next;
             productsRecipes = next[FIREBASE_RECIPES_KEY] || {};
             productionCosts = next.productionCosts || {};
@@ -736,7 +752,7 @@
                 const prodCosts = { ...(next.productionCosts || {}) };
                 delete prodCosts[String(pid)];
                 next.productionCosts = prodCosts;
-                await window.firebaseManager.saveSettings(next);
+                await window.firebaseManager.saveSettings(pickOwnSettings(next));
                 firebaseSettings = next;
                 productionCosts = prodCosts;
                 setStatus('Costo eliminado y guardado.', 'success');
@@ -760,7 +776,7 @@
               const prodCosts = { ...(next.productionCosts || {}) };
               prodCosts[String(pid)] = Number(val.toFixed(2));
               next.productionCosts = prodCosts;
-              await window.firebaseManager.saveSettings(next);
+              await window.firebaseManager.saveSettings(pickOwnSettings(next));
               firebaseSettings = next;
               productionCosts = prodCosts;
               setStatus('Costo guardado en Firebase.', 'success');
@@ -791,7 +807,7 @@
               const prodCosts = { ...(next.productionCosts || {}) };
               prodCosts[String(pid)] = nextVal;
               next.productionCosts = prodCosts;
-              await window.firebaseManager.saveSettings(next);
+              await window.firebaseManager.saveSettings(pickOwnSettings(next));
               firebaseSettings = next;
               productionCosts = prodCosts;
               setStatus('Costo aplicado y guardado en Firebase.', 'success');
@@ -836,6 +852,23 @@
           // Cargar recetas desde Firebase - usar objeto vacío solo si no existe
           productsRecipes = firebaseSettings[FIREBASE_RECIPES_KEY] || {};
           console.log('✅ Recetas cargadas desde Firebase:', Object.keys(productsRecipes).length, 'productos con receta');
+
+          // Recuperación: si Firebase no tiene recetas pero este dispositivo tiene respaldo, subirlo.
+          if (!Object.keys(productsRecipes).length) {
+            try {
+              const backup = JSON.parse(localStorage.getItem(RECIPES_BACKUP_KEY) || 'null');
+              if (backup && typeof backup === 'object' && Object.keys(backup).length) {
+                productsRecipes = backup;
+                firebaseSettings[FIREBASE_RECIPES_KEY] = backup;
+                await window.firebaseManager.saveSettings({ [FIREBASE_RECIPES_KEY]: backup });
+                console.log('♻️ Recetas recuperadas desde respaldo local:', Object.keys(backup).length);
+              }
+            } catch (e) {
+              console.warn('No se pudo recuperar el respaldo local de recetas:', e);
+            }
+          } else {
+            try { localStorage.setItem(RECIPES_BACKUP_KEY, JSON.stringify(productsRecipes)); } catch (_) {}
+          }
 
           setStatus('Listo. Puedes importar recetas o editar por producto.', 'success');
           render('all');
@@ -898,7 +931,7 @@
                 const settings = firebaseSettings || (await window.firebaseManager.getSettings());
                 const next = { ...(settings || {}) };
                 next[FIREBASE_RECIPES_KEY] = nextRecipes;
-                await window.firebaseManager.saveSettings(next);
+                await window.firebaseManager.saveSettings(pickOwnSettings(next));
                 firebaseSettings = next;
                 productsRecipes = nextRecipes;
                 console.log('✅ Recetas importadas y guardadas en Firebase');

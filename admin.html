@@ -68,8 +68,9 @@
                         ...settings,
                         lastUpdated: new Date().toISOString()
                     };
-                    
-                    await setDoc(docRef, settingsToSave);
+
+                    // mergeFields: solo reemplaza los campos enviados; conserva ingredientes y recetas.
+                    await setDoc(docRef, settingsToSave, { mergeFields: Object.keys(settingsToSave) });
                     console.log('Configuraciones guardadas en Firebase');
                     return true;
                 } catch (error) {

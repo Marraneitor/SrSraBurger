@@ -5855,10 +5855,10 @@
 
           function getAdminKey() {
             let k = '';
-            try { k = sessionStorage.getItem('sr_admin_key') || ''; } catch (_) {}
+            try { k = localStorage.getItem('sr_admin_key') || ''; } catch (_) {}
             if (!k) {
               k = window.prompt('ADMIN_KEY del servidor:');
-              if (k) { try { sessionStorage.setItem('sr_admin_key', k.trim()); } catch (_) {} return k.trim(); }
+              if (k) { try { localStorage.setItem('sr_admin_key', k.trim()); } catch (_) {} return k.trim(); }
               return '';
             }
             return k;
@@ -6146,7 +6146,7 @@
 
           // Arrancar polling del badge en cuanto carga la página (si hay admin key)
           try {
-            const hasKey = !!(sessionStorage.getItem('sr_admin_key') || '').trim();
+            const hasKey = !!(localStorage.getItem('sr_admin_key') || '').trim();
             if (hasKey) startBadgePolling();
           } catch (_) {}
 

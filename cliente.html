@@ -1448,37 +1448,23 @@
             const rawOrders = await manager.getClientOrders(uid, telefonoFallback || null);
             const allOrders = (Array.isArray(rawOrders) ? rawOrders : []);
 
-            // Acreditar puntos automáticamente por pedido (SIN depender de "Pagado").
-            // Se ejecuta aquí (cuenta del cliente) porque el usuario está autenticado y tiene permisos.
+            // Acreditar puntos de pedidos ENTREGADOS que hayan quedado pendientes.
+            // Normalmente se acreditan solos al marcar "Entregado"; esto solo cubre huecos.
             try {
-              if (allOrders && allOrders.length && window.firebaseOrderManager && typeof window.firebaseOrderManager.updateOrder === 'function') {
+              if (allOrders && allOrders.length && typeof manager.creditOrderPoints === 'function') {
+                let addedNow = 0;
                 for (const o of allOrders) {
-                  if (!o) continue;
-
-                  // Solo aplicar a pedidos nuevos (evita duplicar puntos de pedidos antiguos)
-                  const hasPointsEarnedField = typeof o.pointsEarned === 'number';
-                  if (!hasPointsEarnedField) continue;
-
-                  const credited = !!o.pointsCredited;
-                  const pointsAdded = Number(o.pointsAdded || 0);
-                  const shouldCredit = !credited || pointsAdded <= 0;
-
-                  // Si ya está marcado credited y pointsAdded>0, no volver a sumar
-                  if (!shouldCredit) continue;
-
-                  const total = Number(o.total || 0);
-                  if (!isFinite(total) || total <= 0) continue;
-
-                  // Sumar puntos al cliente autenticado
-                  const added = await manager.addPointsFromPaidOrderOnce(total, uid, o.id);
-                  if (Number(added || 0) > 0) {
-                    await window.firebaseOrderManager.updateOrder(o.id, {
-                      pointsCredited: true,
-                      pointsAdded: Number(added || 0),
-                      pointsCreditedAt: new Date().toISOString(),
-                      // Si el pedido venía por teléfono y no tenía clienteId, lo vinculamos para futuros filtros
-                      clienteId: uid
-                    });
+                  if (!o || o.pointsCredited === true) continue;
+                  if (String(o.status || '').toLowerCase() !== 'delivered') continue;
+                  const r = await manager.creditOrderPoints(o.id);
+                  addedNow += Number((r && r.added) || 0);
+                }
+                if (addedNow > 0 && typeof manager.getClientById === 'function') {
+                  const fresh = await manager.getClientById(uid).catch(() => null);
+                  if (fresh) {
+                    const p = Number(fresh.puntos || 0);
+                    setText('dash-puntos', String(p));
+                    if (typeof updateRewardButtons === 'function') updateRewardButtons(p, fresh.activeReward || null);
                   }
                 }
               }

@@ -373,6 +373,24 @@
           const remoteList = Array.isArray(settings?.[FIREBASE_SETTINGS_KEY]) ? settings[FIREBASE_SETTINGS_KEY] : [];
           const remoteParsed = remoteList.map(parseIngredientRecord).filter(Boolean);
 
+          // Recuperación: si Firebase quedó vacío pero este dispositivo tiene el catálogo
+          // guardado, se sube la copia local en lugar de volver a la lista inicial.
+          const localCached = load();
+          if (!remoteParsed.length && localCached.length) {
+            ingredients = localCached;
+            await window.firebaseManager.saveSettings({
+              [FIREBASE_SETTINGS_KEY]: localCached,
+              ingredientsSeedVersion: SEED_VERSION,
+              ingredientsCatalogUpdatedAt: new Date().toISOString(),
+              ingredientsCatalogUpdateReason: 'recover-from-local'
+            });
+            firebaseReady = true;
+            render();
+            setStatus(`Catálogo recuperado desde este dispositivo (${localCached.length} ingredientes) y guardado en Firebase.`, 'success');
+            attachSettingsListener();
+            return;
+          }
+
           // Aplicar seed una sola vez (merge por nombre)
           const seedApplied = String(settings?.ingredientsSeedVersion || '') === SEED_VERSION;
           const seedRecords = getSeedRecords();
@@ -387,7 +405,6 @@
             didSeed = imported > 0 || updated > 0;
 
             await window.firebaseManager.saveSettings({
-              ...settings,
               [FIREBASE_SETTINGS_KEY]: nextList,
               ingredientsSeedVersion: SEED_VERSION,
               ingredientsSeedAppliedAt: new Date().toISOString()
@@ -407,22 +424,27 @@
           setStatus('Ingredientes sincronizados con Firebase.', 'success');
 
           // Mantener sincronización en tiempo real
-          if (window.firebaseManager.listenToSettings) {
-            window.firebaseManager.listenToSettings((newSettings) => {
-              try {
-                const list = Array.isArray(newSettings?.[FIREBASE_SETTINGS_KEY]) ? newSettings[FIREBASE_SETTINGS_KEY] : null;
-                if (!list) return;
-                const parsed = list.map(parseIngredientRecord).filter(Boolean);
-                ingredients = parsed;
-                save();
-                render();
-              } catch (_) {}
-            });
-          }
+          attachSettingsListener();
         } catch (e) {
           console.warn('No se pudieron cargar ingredientes desde Firebase:', e);
           setStatus('No se pudieron cargar ingredientes desde Firebase. Usando local.', 'error');
         }
+      }
+
+      let settingsListenerAttached = false;
+      function attachSettingsListener() {
+        if (settingsListenerAttached || !window.firebaseManager.listenToSettings) return;
+        settingsListenerAttached = true;
+        window.firebaseManager.listenToSettings((newSettings) => {
+          try {
+            const list = Array.isArray(newSettings?.[FIREBASE_SETTINGS_KEY]) ? newSettings[FIREBASE_SETTINGS_KEY] : null;
+            if (!list || !list.length) return; // nunca vaciar el catálogo local por un documento incompleto
+            const parsed = list.map(parseIngredientRecord).filter(Boolean);
+            ingredients = parsed;
+            save();
+            render();
+          } catch (_) {}
+        });
       }
 
       function scheduleSaveToFirebase(reason) {
@@ -430,9 +452,8 @@
         if (saveTimer) clearTimeout(saveTimer);
         saveTimer = setTimeout(async () => {
           try {
-            const settings = await window.firebaseManager.getSettings();
+            // Guardar solo el catálogo (no reescribir el resto de la configuración)
             await window.firebaseManager.saveSettings({
-              ...settings,
               [FIREBASE_SETTINGS_KEY]: ingredients,
               ingredientsCatalogUpdatedAt: new Date().toISOString(),
               ingredientsCatalogUpdateReason: reason || 'update'
