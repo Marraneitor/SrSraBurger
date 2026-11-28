@@ -215,7 +215,7 @@
         let key = '';
         try { key = localStorage.getItem('sr_admin_key') || ''; } catch (_) {}
         if (!key) {
-          key = window.prompt('Para enviar promociones: ingresa la ADMIN_KEY del servidor.');
+          key = window.prompt('Clave del servidor (ADMIN_KEY). Se pide una sola vez en este dispositivo:');
           if (!key) return null;
           try { localStorage.setItem('sr_admin_key', key); } catch (_) {}
         }
@@ -434,7 +434,9 @@
       }
 
       async function loadPhoneAuthUsers() {
-        const key = getOrPromptAdminKey();
+        // Al abrir la página no se pide clave: solo se usa si ya está guardada en este dispositivo
+        let key = '';
+        try { key = localStorage.getItem('sr_admin_key') || ''; } catch (_) {}
         if (!key) return [];
         try {
           const r = await fetch('/api/admin/phone-users', { headers: { 'x-admin-key': key } });

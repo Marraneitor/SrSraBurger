@@ -1759,6 +1759,16 @@ app.get('/api/whatsapp/config', (_req, res) => {
   }
 });
 
+// GET /api/whatsapp/status — estado ligero (lo usa el indicador de Control de envíos)
+app.get('/api/whatsapp/status', (_req, res) => {
+  try {
+    const { connected, hasQr, phoneNumber } = getWAService().getStatus();
+    res.json({ ok: true, connected: !!connected, hasQr: !!hasQr, phoneNumber: phoneNumber || null });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
 // GET /api/whatsapp/events — SSE en tiempo real (qr, connected, disconnected, reconnecting)
 app.get('/api/whatsapp/events', (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');

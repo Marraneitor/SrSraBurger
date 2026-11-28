@@ -544,9 +544,25 @@
       } catch (_) {}
     }
 
+    // Sin servidor local no hay WhatsApp: explicarlo en lugar de quedarse en "Iniciando…"
+    function applyServerOfflineUI() {
+      if (currentState === 'connected') { applyReconnectingUI(); return; }
+      const isLocal = /^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+      headerDot.className    = 'w-2 h-2 rounded-full dot-disconnected';
+      headerText.textContent = 'Servidor apagado';
+      statusIcon.innerHTML   = '<i class="fas fa-plug-circle-xmark text-red-400 text-3xl"></i>';
+      statusTitle.textContent = 'Servidor de WhatsApp apagado';
+      statusSub.innerHTML = isLocal
+        ? 'Enciende el servidor en tu computadora (<b>start-server.bat</b>). Esta página se reconecta sola.'
+        : 'WhatsApp se conecta desde el servidor de tu computadora. Ábrelo en <a class="underline text-green-400" href="http://localhost:3000/notifi.html">localhost:3000/notifi.html</a> con el servidor encendido.';
+      setQrState('waiting');
+    }
+
     // ── SSE: eventos en tiempo real ───────────────────────────────────────
+    let sseRetryMs = 5000;
     function connectSSE() {
       const es = new EventSource('/api/whatsapp/events');
+      es.onopen = () => { sseRetryMs = 5000; };
 
       es.addEventListener('qr', (e) => {
         const { qrDataUrl } = JSON.parse(e.data);
@@ -572,9 +588,11 @@
       });
 
       es.onerror = () => {
-        // Si el servidor cae, intentar reconectar SSE en 5s
+        // Si el servidor cae, avisar y reintentar (5s, luego más espaciado hasta 30s)
         es.close();
-        setTimeout(connectSSE, 5000);
+        applyServerOfflineUI();
+        setTimeout(connectSSE, sseRetryMs);
+        sseRetryMs = Math.min(Math.round(sseRetryMs * 1.5), 30000);
       };
     }
 

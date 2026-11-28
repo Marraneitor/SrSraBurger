@@ -316,7 +316,7 @@
         return { ingredientId, name, unit, qty };
       }
 
-      function normalizeImportedProductRecipe(raw, validByName, catalogIndex) {
+      function normalizeImportedProductRecipe(raw, validByName, catalogIndex, legacyNames) {
         if (!raw || typeof raw !== 'object') return null;
         const name = safeText(raw.nombre ?? raw.name ?? raw.producto ?? raw.productName ?? raw.titulo ?? raw.title ?? '').trim();
         if (!name) return null;
@@ -333,9 +333,14 @@
 
         const ingredients = rawLines.map(normalizeRecipeLine).filter(Boolean).map((ln) => {
           // Resolver a ingrediente real (por id o nombre)
+          // Respaldos viejos traen ids de ingredientes que ya no existen: resolver por el nombre
+          // que viene en la lista "ingredientes" del mismo archivo.
+          const legacyName = (ln.ingredientId && legacyNames && legacyNames.get(String(ln.ingredientId))) || null;
           const ing = (ln.ingredientId && catalogIndex.byId.get(String(ln.ingredientId)))
             || (ln.name && catalogIndex.byName.get(normText(ln.name)))
+            || (legacyName && catalogIndex.byName.get(normText(legacyName)))
             || null;
+          if (!ing && legacyName && !ln.name) ln.name = legacyName;
 
           return {
             ingredientId: ing?.id || ln.ingredientId || null,
@@ -905,6 +910,11 @@
                 const text = await file.text();
                 const parsed = JSON.parse(text);
                 const list = parseImportedRecipesPayload(parsed);
+                const legacyNames = new Map(
+                  (Array.isArray(parsed?.ingredientes) ? parsed.ingredientes : [])
+                    .map((i) => [String(i?.id ?? ''), String(i?.nombre ?? i?.name ?? '')])
+                    .filter(([id, nm]) => id && nm)
+                );
                 const baseAll = buildProductsList('all');
                 const validByName = getValidProductsByName(baseAll);
                 const catalogIndex = getIngredientIndex(ingredientsCatalog);
@@ -914,7 +924,7 @@
                 const nextRecipes = { ...(productsRecipes || {}) };
 
                 list.forEach((raw) => {
-                  const normalized = normalizeImportedProductRecipe(raw, validByName, catalogIndex);
+                  const normalized = normalizeImportedProductRecipe(raw, validByName, catalogIndex, legacyNames);
                   if (!normalized) return;
                   if (normalized.ignored) {
                     ignored += 1;

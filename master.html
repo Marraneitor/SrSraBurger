@@ -1,935 +1,283 @@
 ﻿<!DOCTYPE html>
-<html lang="es" class="scroll-smooth" data-sr-shell="0">
+<html lang="es" class="sr-dark dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mission Control — SR &amp; SRA BURGER</title>
-  
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <title>Centro de Control</title>
+  <script>
+    // Tema: oscuro por defecto (clave sr_theme)
+    try {
+      if ((localStorage.getItem('sr_theme') || 'dark') === 'dark') document.documentElement.classList.add('dark');
+    } catch (_) { document.documentElement.classList.add('dark'); }
+  </script>
+  <!-- Sin Tailwind CDN: esta página usa CSS propio y carga mucho más rápido -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles/sr-ui.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='0.9em'%20font-size='90'%3E%F0%9F%8D%94%3C/text%3E%3C/svg%3E">
-  
+  <script src="js/sr-shell.js" defer></script>
   <style>
     :root {
-      --amber: #F59E0B;
-      --amber-dark: #D97706;
-      --amber-glow: rgba(245,158,11,0.35);
-      --red:   #EF4444;
-      --ink:   #060D1C;
-      --ink2:  #0F172A;
-      --ink3:  #1E293B;
-      --ink4:  #334155;
-      --slate: #94A3B8;
-      --font:  'Inter', sans-serif;
-      --font-display: 'Space Grotesk', sans-serif;
+      --mc-surface: rgba(15, 23, 42, 0.72);
+      --mc-surface-2: rgba(30, 41, 59, 0.55);
+      --mc-border: rgba(148, 163, 184, 0.16);
+      --mc-border-hover: rgba(148, 163, 184, 0.34);
+      --mc-text: #F1F5F9;
+      --mc-muted: #94A3B8;
+      --mc-green: #22C55E;
+      --mc-amber: #FBBF24;
     }
+    body { font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: var(--mc-text); margin: 0; }
+    h1, h2, h3 { font-family: Poppins, Inter, sans-serif; margin: 0; }
+    .mc { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
 
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
+    /* Encabezado */
+    .mc-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+    .mc-head h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+    .mc-date { color: var(--mc-muted); font-size: 14px; margin-top: 4px; }
+    .mc-service { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--mc-border); background: var(--mc-surface); color: var(--mc-muted); font-size: 13px; font-weight: 700; text-decoration: none; transition: border-color 200ms, transform 200ms; }
+    .mc-service:hover { border-color: var(--mc-border-hover); transform: translateY(-1px); }
+    .mc-service .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748B; }
+    .mc-service.is-open { color: #BBF7D0; border-color: rgba(34,197,94,0.4); }
+    .mc-service.is-open .dot { background: var(--mc-green); box-shadow: 0 0 0 4px rgba(34,197,94,0.18); }
+    .mc-service.is-closed { color: #FECACA; border-color: rgba(239,68,68,0.4); }
+    .mc-service.is-closed .dot { background: #EF4444; }
 
-    body {
-      font-family: var(--font);
-      background: var(--ink);
-      color: #E2E8F0;
-      overflow-x: hidden;
-      min-height: 100vh;
-    }
+    /* KPIs de hoy */
+    .mc-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    @media (min-width: 900px) { .mc-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .mc-kpi { background: var(--mc-surface); border: 1px solid var(--mc-border); border-radius: 20px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.2); text-decoration: none; color: inherit; transition: border-color 200ms, transform 200ms; }
+    a.mc-kpi:hover { border-color: var(--mc-border-hover); transform: translateY(-2px); }
+    .mc-kpi-label { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--mc-muted); }
+    .mc-kpi-value { font-size: 28px; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .mc-kpi-hint { font-size: 12px; color: var(--mc-muted); margin-top: 2px; }
+    .mc-kpi-value.is-loading { color: transparent; background: linear-gradient(90deg, rgba(148,163,184,0.12), rgba(148,163,184,0.22), rgba(148,163,184,0.12)); border-radius: 8px; width: 70%; }
 
-    /* NOISE LAYER */
-    body::before {
-      content: '';
-      position: fixed; inset: 0; z-index: 0; pointer-events: none;
-      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
-      background-size: 200px 200px;
-    }
+    /* Acciones rápidas */
+    .mc-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 28px; }
+    @media (min-width: 900px) { .mc-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .mc-action { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 999px; text-decoration: none; color: #fff; font-weight: 700; font-size: 15px; transition: transform 200ms, box-shadow 200ms, filter 200ms; box-shadow: 0 6px 18px rgba(0,0,0,0.25); }
+    .mc-action:hover { transform: translateY(-2px); filter: brightness(1.08); }
+    .mc-action:active { transform: translateY(0) scale(0.98); }
+    .mc-action i { font-size: 18px; width: 22px; text-align: center; }
+    .mc-action.green { background: linear-gradient(135deg, #16A34A, #15803D); }
+    .mc-action.blue { background: linear-gradient(135deg, #2563EB, #1D4ED8); }
+    .mc-action.teal { background: linear-gradient(135deg, #0D9488, #0F766E); }
+    .mc-action.amber { background: linear-gradient(135deg, #F59E0B, #D97706); color: #1C1917; }
 
-    .bg-glow {
-      position: fixed; inset: 0; z-index: 0; pointer-events: none;
-      background:
-        radial-gradient(ellipse 80% 60% at 50% -10%, rgba(245,158,11,0.12) 0%, transparent 70%),
-        radial-gradient(ellipse 40% 30% at 80% 80%, rgba(99,102,241,0.08) 0%, transparent 60%),
-        radial-gradient(ellipse 30% 20% at 15% 70%, rgba(16,185,129,0.06) 0%, transparent 60%);
-    }
+    /* Módulos */
+    .mc-section { margin-top: 24px; }
+    .mc-section-title { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mc-muted); margin-bottom: 10px; }
+    .mc-section-title::after { content: ''; flex: 1; height: 1px; background: var(--mc-border); }
+    .mc-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) { .mc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1024px) { .mc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .mc-card { display: flex; align-items: flex-start; gap: 14px; padding: 16px; border-radius: 20px; background: var(--mc-surface); border: 1px solid var(--mc-border); text-decoration: none; color: inherit; transition: border-color 200ms, transform 200ms, background-color 200ms; box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+    .mc-card:hover { border-color: var(--mc-border-hover); background: rgba(30,41,59,0.6); transform: translateY(-2px); }
+    .mc-card:active { transform: translateY(0) scale(0.99); }
+    .mc-card:focus-visible, .mc-action:focus-visible, .mc-kpi:focus-visible, .mc-service:focus-visible { outline: 2px solid #4ADE80; outline-offset: 2px; }
+    .mc-icon { width: 42px; height: 42px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 18px; color: #fff; }
+    .mc-card-title { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+    .mc-card-title .ext { font-size: 11px; color: var(--mc-muted); }
+    .mc-card-desc { display: block; color: var(--mc-muted); font-size: 13px; line-height: 1.5; margin-top: 3px; }
+    .i-green { background: linear-gradient(135deg, #22C55E, #15803D); }
+    .i-blue { background: linear-gradient(135deg, #3B82F6, #1D4ED8); }
+    .i-violet { background: linear-gradient(135deg, #8B5CF6, #6D28D9); }
+    .i-amber { background: linear-gradient(135deg, #F59E0B, #D97706); }
+    .i-rose { background: linear-gradient(135deg, #F43F5E, #BE123C); }
+    .i-teal { background: linear-gradient(135deg, #14B8A6, #0F766E); }
+    .i-slate { background: linear-gradient(135deg, #64748B, #334155); }
+    .i-orange { background: linear-gradient(135deg, #FB923C, #EA580C); }
 
-    .bg-grid {
-      position: fixed; inset: 0; z-index: 0; pointer-events: none;
-      background-image:
-        linear-gradient(rgba(245,158,11,0.03) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(245,158,11,0.03) 1px, transparent 1px);
-      background-size: 60px 60px;
-    }
+    details.mc-more { margin-top: 24px; }
+    details.mc-more summary { cursor: pointer; list-style: none; color: var(--mc-muted); font-size: 13px; font-weight: 600; padding: 8px 0; }
+    details.mc-more summary::-webkit-details-marker { display: none; }
+    details.mc-more summary:hover { color: var(--mc-text); }
 
-    /* TOPBAR */
-    .topbar {
-      position: sticky; top: 0; z-index: 200;
-      background: rgba(6,13,28,0.8);
-      backdrop-filter: blur(24px) saturate(160%);
-      border-bottom: 1px solid rgba(245,158,11,0.15);
+    @media (prefers-reduced-motion: reduce) {
+      .mc-card, .mc-action, .mc-kpi, .mc-service { transition: none; }
     }
-    .topbar-inner {
-      max-width: 1440px; margin: 0 auto;
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 0.85rem 1.5rem; gap: 1rem;
-    }
-    .mobile-menu-btn {
-      display: none;
-      align-items: center;
-      gap: 0.45rem;
-      background: rgba(245,158,11,0.1);
-      border: 1px solid rgba(245,158,11,0.3);
-      color: #FCD34D;
-      border-radius: 12px;
-      padding: 0.45rem 0.75rem;
-      font-size: 0.76rem;
-      font-weight: 800;
-      letter-spacing: 0.03em;
-      text-transform: uppercase;
-      min-height: 40px;
-    }
-    .brand { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; }
-    .brand-icon {
-      width: 42px; height: 42px;
-      background: linear-gradient(135deg, var(--amber), var(--red));
-      border-radius: 12px;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 22px;
-      box-shadow: 0 0 18px var(--amber-glow);
-      flex-shrink: 0;
-    }
-    .brand-text { font-family: var(--font-display); }
-    .brand-text .main { font-weight: 800; font-size: 1.15rem; letter-spacing: -0.02em; color: #F1F5F9; }
-    .brand-text .sub  { font-size: 0.7rem; color: var(--slate); font-weight: 500; }
-    .brand-text .highlight { color: var(--amber); }
-    .topbar-status {
-      display: flex; align-items: center; gap: 0.5rem;
-      font-size: 0.78rem; color: var(--slate);
-      background: rgba(16,185,129,0.1);
-      border: 1px solid rgba(16,185,129,0.2);
-      padding: 0.35rem 0.85rem; border-radius: 99px;
-    }
-    .topbar-status .dot {
-      width: 7px; height: 7px; border-radius: 50%;
-      background: #10B981;
-      animation: blink 2s ease-in-out infinite;
-    }
-    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
-
-    /* HERO */
-    .hero {
-      position: relative; z-index: 1;
-      padding: 3.5rem 1.5rem 2rem;
-      text-align: center;
-      max-width: 700px; margin: 0 auto;
-    }
-    .hero-eyebrow {
-      display: inline-flex; align-items: center; gap: 0.5rem;
-      font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em;
-      color: var(--amber);
-      background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.25);
-      padding: 0.4rem 1rem; border-radius: 99px; margin-bottom: 1.25rem;
-    }
-    .hero-title {
-      font-family: var(--font-display);
-      font-size: clamp(2rem, 5vw, 3.5rem);
-      font-weight: 800; letter-spacing: -0.03em; line-height: 1.1;
-      background: linear-gradient(150deg, #fff 0%, var(--amber) 60%, var(--red) 100%);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-      margin-bottom: 0.75rem;
-    }
-    .hero-sub { font-size: 1rem; color: var(--slate); line-height: 1.65; }
-
-    /* PILL NAVIGATION */
-    .pill-nav {
-      display: flex; align-items: center; justify-content: center;
-      gap: 0.5rem; flex-wrap: wrap;
-      padding: 0.5rem 1.5rem 0;
-      position: relative; z-index: 1;
-      transition: transform .28s ease, opacity .28s ease;
-    }
-    .pill {
-      display: inline-flex; align-items: center; gap: 0.4rem;
-      padding: 0.4rem 0.9rem; border-radius: 99px;
-      font-size: 0.75rem; font-weight: 700; text-decoration: none;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid rgba(255,255,255,0.08);
-      color: var(--slate);
-      transition: all 0.25s;
-      cursor: pointer;
-    }
-    .pill:hover { background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.3); color: var(--amber); }
-    .pill.active { background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.35); color: var(--amber); }
-
-    .mobile-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(2,6,23,0.6);
-      backdrop-filter: blur(2px);
-      z-index: 130;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity .25s ease;
-    }
-
-    .fab-dock {
-      position: fixed;
-      right: 14px;
-      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-      z-index: 140;
-      display: none;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
-    .fab-link {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 46px;
-      min-height: 46px;
-      border-radius: 999px;
-      color: #fff;
-      background: linear-gradient(135deg, var(--amber), var(--amber-dark));
-      border: 1px solid rgba(255,255,255,0.18);
-      box-shadow: 0 8px 22px rgba(245,158,11,0.35);
-      text-decoration: none;
-      font-size: 1rem;
-    }
-
-    /* SECTION LABEL */
-    .section-label {
-      display: flex; align-items: center; gap: 0.6rem;
-      font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.14em;
-      color: var(--slate); margin-bottom: 1rem;
-    }
-    .section-label i { font-size: 0.75rem; }
-    .section-label::after {
-      content: ''; flex: 1; height: 1px;
-      background: linear-gradient(90deg, rgba(148,163,184,0.2), transparent);
-    }
-
-    /* BENTO WRAPPER */
-    .bento-wrap {
-      position: relative; z-index: 1;
-      max-width: 1440px; margin: 0 auto;
-      padding: 0 1.25rem 5rem;
-      display: flex; flex-direction: column; gap: 3rem;
-    }
-
-    /* BENTO GRIDS */
-    .bento { display: grid; gap: 1rem; }
-
-    .bento-front   { grid-template-columns: repeat(3, 1fr); }
-    .bento-front .card-wide { grid-column: 1 / 2; grid-row: 1 / 3; }
-
-    .bento-ops     { grid-template-columns: repeat(3, 1fr); }
-
-    .bento-admin   { grid-template-columns: repeat(4, 1fr); }
-    .bento-admin .card-w2 { grid-column: span 2; }
-
-    .bento-reports { grid-template-columns: repeat(3, 1fr); }
-    .bento-reports .card-tall { grid-row: span 2; }
-
-    .bento-otros   { grid-template-columns: repeat(3, 1fr); }
-
-    /* CARD BASE */
-    .bc {
-      position: relative;
-      background: rgba(15,23,42,0.7);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(255,255,255,0.06);
-      border-radius: 20px;
-      padding: 1.5rem;
-      display: flex; flex-direction: column; gap: 0.75rem;
-      transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1),
-                  box-shadow 0.35s ease,
-                  border-color 0.35s ease,
-                  opacity 0.3s ease,
-                  filter 0.3s ease;
-      cursor: pointer;
-      overflow: hidden;
-    }
-    .bc::before {
-      content: '';
-      position: absolute; top: 0; left: 0; right: 0; height: 3px;
-      border-radius: 20px 20px 0 0;
-      background: var(--card-accent, linear-gradient(90deg, var(--amber), var(--red)));
-      transform: scaleX(0); transform-origin: left;
-      transition: transform 0.4s cubic-bezier(0.4,0,0.2,1);
-    }
-    .bc:hover::before { transform: scaleX(1); }
-    .bc:hover {
-      transform: translateY(-6px) scale(1.015);
-      border-color: rgba(255,255,255,0.14);
-      box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 40px var(--card-glow, var(--amber-glow));
-      z-index: 10;
-    }
-    .bento:has(.bc:hover) .bc:not(:hover) {
-      opacity: 0.55; filter: blur(0.5px); transform: scale(0.985);
-    }
-
-    /* CARD INTERNALS */
-    .bc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
-    .bc-icon {
-      width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1.1rem; color: #fff;
-      background: var(--card-icon-bg, linear-gradient(135deg,#F59E0B,#D97706));
-      box-shadow: 0 0 16px var(--card-glow, var(--amber-glow));
-      transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.35s;
-    }
-    .bc:hover .bc-icon {
-      transform: rotate(8deg) scale(1.15);
-      box-shadow: 0 0 28px var(--card-glow, var(--amber-glow));
-    }
-    .bc-badge {
-      font-size: 0.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em;
-      padding: 0.2rem 0.55rem; border-radius: 6px;
-      background: rgba(239,68,68,0.2); color: #FCA5A5;
-      border: 1px solid rgba(239,68,68,0.3);
-      white-space: nowrap; align-self: flex-start;
-    }
-    .bc-title {
-      font-family: var(--font-display);
-      font-size: 1rem; font-weight: 700; letter-spacing: -0.01em;
-      color: #F1F5F9; line-height: 1.3;
-    }
-    .bc-desc { font-size: 0.82rem; color: var(--slate); line-height: 1.6; flex: 1; }
-    .bc-foot {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-top: auto; padding-top: 0.5rem;
-      border-top: 1px solid rgba(255,255,255,0.05);
-    }
-    .bc-filename { font-size: 0.68rem; color: rgb(100 116 139 / 0.7); font-family: monospace; }
-    .bc-btn {
-      display: inline-flex; align-items: center; gap: 0.4rem;
-      padding: 0.5rem 1.1rem; border-radius: 10px;
-      font-size: 0.8rem; font-weight: 700; text-decoration: none; color: #fff;
-      background: var(--card-btn-bg, linear-gradient(135deg,#F59E0B,#D97706));
-      transition: transform 0.25s, box-shadow 0.25s;
-      white-space: nowrap;
-    }
-    .bc-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px var(--card-glow, var(--amber-glow)); }
-    .bc-btn i { transition: transform 0.25s; }
-    .bc-btn:hover i { transform: translateX(4px); }
-
-    /* FEATURED CARD */
-    .bc-featured {
-      background: linear-gradient(145deg, rgba(245,158,11,0.1), rgba(239,68,68,0.05));
-      border-color: rgba(245,158,11,0.18);
-    }
-    .bc-featured .bc-title { font-size: 1.2rem; }
-    .bc-featured .bc-icon { width: 52px; height: 52px; font-size: 1.35rem; }
-
-    /* CATEGORY ACCENT COLORS */
-    .cat-front     { --card-accent: linear-gradient(90deg,#F59E0B,#EF4444);   --card-glow: rgba(245,158,11,0.3);  --card-icon-bg: linear-gradient(135deg,#F59E0B,#D97706);   --card-btn-bg: linear-gradient(135deg,#F59E0B,#D97706); }
-    .cat-ops-main  { --card-accent: linear-gradient(90deg,#6366F1,#8B5CF6);   --card-glow: rgba(99,102,241,0.3);  --card-icon-bg: linear-gradient(135deg,#6366F1,#4F46E5);   --card-btn-bg: linear-gradient(135deg,#6366F1,#4F46E5); }
-    .cat-ops-del   { --card-accent: linear-gradient(90deg,#3B82F6,#2563EB);   --card-glow: rgba(59,130,246,0.3);  --card-icon-bg: linear-gradient(135deg,#3B82F6,#1D4ED8);   --card-btn-bg: linear-gradient(135deg,#3B82F6,#1D4ED8); }
-    .cat-ops-man   { --card-accent: linear-gradient(90deg,#10B981,#059669);   --card-glow: rgba(16,185,129,0.3);  --card-icon-bg: linear-gradient(135deg,#10B981,#047857);   --card-btn-bg: linear-gradient(135deg,#10B981,#047857); }
-    .cat-track     { --card-accent: linear-gradient(90deg,#10B981,#34D399);   --card-glow: rgba(16,185,129,0.3);  --card-icon-bg: linear-gradient(135deg,#10B981,#059669);   --card-btn-bg: linear-gradient(135deg,#10B981,#059669); }
-    .cat-client    { --card-accent: linear-gradient(90deg,#3B82F6,#0EA5E9);   --card-glow: rgba(59,130,246,0.3);  --card-icon-bg: linear-gradient(135deg,#3B82F6,#2563EB);   --card-btn-bg: linear-gradient(135deg,#3B82F6,#2563EB); }
-    .cat-admin     { --card-accent: linear-gradient(90deg,#374151,#6B7280);   --card-glow: rgba(107,114,128,0.25);--card-icon-bg: linear-gradient(135deg,#374151,#1F2937);   --card-btn-bg: linear-gradient(135deg,#374151,#1F2937); }
-    .cat-clients-a { --card-accent: linear-gradient(90deg,#475569,#334155);   --card-glow: rgba(71,85,105,0.3);   --card-icon-bg: linear-gradient(135deg,#475569,#334155);   --card-btn-bg: linear-gradient(135deg,#475569,#334155); }
-    .cat-clients-m { --card-accent: linear-gradient(90deg,#14B8A6,#0D9488);   --card-glow: rgba(20,184,166,0.3);  --card-icon-bg: linear-gradient(135deg,#14B8A6,#0D9488);   --card-btn-bg: linear-gradient(135deg,#14B8A6,#0D9488); }
-    .cat-products  { --card-accent: linear-gradient(90deg,#F59E0B,#FBBF24);   --card-glow: rgba(245,158,11,0.3);  --card-icon-bg: linear-gradient(135deg,#F59E0B,#D97706);   --card-btn-bg: linear-gradient(135deg,#F59E0B,#D97706); }
-    .cat-ingred    { --card-accent: linear-gradient(90deg,#6366F1,#4F46E5);   --card-glow: rgba(99,102,241,0.3);  --card-icon-bg: linear-gradient(135deg,#6366F1,#4F46E5);   --card-btn-bg: linear-gradient(135deg,#6366F1,#4F46E5); }
-    .cat-inv       { --card-accent: linear-gradient(90deg,#F59E0B,#F97316);   --card-glow: rgba(245,158,11,0.3);  --card-icon-bg: linear-gradient(135deg,#F59E0B,#D97706);   --card-btn-bg: linear-gradient(135deg,#F59E0B,#D97706); }
-    .cat-images    { --card-accent: linear-gradient(90deg,#1F2937,#4B5563);   --card-glow: rgba(75,85,99,0.25);   --card-icon-bg: linear-gradient(135deg,#374151,#1F2937);   --card-btn-bg: linear-gradient(135deg,#374151,#1F2937); }
-    .cat-stats     { --card-accent: linear-gradient(90deg,#0EA5E9,#0284C7);   --card-glow: rgba(14,165,233,0.3);  --card-icon-bg: linear-gradient(135deg,#0EA5E9,#0284C7);   --card-btn-bg: linear-gradient(135deg,#0EA5E9,#0284C7); }
-    .cat-hist      { --card-accent: linear-gradient(90deg,#F59E0B,#D97706);   --card-glow: rgba(245,158,11,0.3);  --card-icon-bg: linear-gradient(135deg,#F59E0B,#D97706);   --card-btn-bg: linear-gradient(135deg,#F59E0B,#D97706); }
-    .cat-profits   { --card-accent: linear-gradient(90deg,#10B981,#059669);   --card-glow: rgba(16,185,129,0.3);  --card-icon-bg: linear-gradient(135deg,#10B981,#059669);   --card-btn-bg: linear-gradient(135deg,#10B981,#059669); }
-    .cat-items     { --card-accent: linear-gradient(90deg,#F43F5E,#E11D48);   --card-glow: rgba(244,63,94,0.3);   --card-icon-bg: linear-gradient(135deg,#F43F5E,#E11D48);   --card-btn-bg: linear-gradient(135deg,#F43F5E,#E11D48); }
-    .cat-insum     { --card-accent: linear-gradient(90deg,#0EA5E9,#0369A1);   --card-glow: rgba(14,165,233,0.3);  --card-icon-bg: linear-gradient(135deg,#0EA5E9,#0369A1);   --card-btn-bg: linear-gradient(135deg,#0EA5E9,#0369A1); }
-    .cat-config    { --card-accent: linear-gradient(90deg,#14B8A6,#0D9488);   --card-glow: rgba(20,184,166,0.3);  --card-icon-bg: linear-gradient(135deg,#14B8A6,#0D9488);   --card-btn-bg: linear-gradient(135deg,#14B8A6,#0D9488); }
-    .cat-ideas     { --card-accent: linear-gradient(90deg,#14B8A6,#0F766E);   --card-glow: rgba(20,184,166,0.3);  --card-icon-bg: linear-gradient(135deg,#14B8A6,#0F766E);   --card-btn-bg: linear-gradient(135deg,#14B8A6,#0F766E); }
-    .cat-codes     { --card-accent: linear-gradient(90deg,#F59E0B,#F97316);   --card-glow: rgba(245,158,11,0.3);  --card-icon-bg: linear-gradient(135deg,#F59E0B,#EA580C);   --card-btn-bg: linear-gradient(135deg,#F59E0B,#EA580C); }
-    .cat-notifi    { --card-accent: linear-gradient(90deg,#25D366,#128C7E);   --card-glow: rgba(37,211,102,0.3);  --card-icon-bg: linear-gradient(135deg,#25D366,#128C7E);   --card-btn-bg: linear-gradient(135deg,#25D366,#128C7E); }
-    .cat-migra     { --card-accent: linear-gradient(90deg,#6366F1,#8B5CF6);   --card-glow: rgba(99,102,241,0.25); --card-icon-bg: linear-gradient(135deg,#6366F1,#7C3AED);   --card-btn-bg: linear-gradient(135deg,#6366F1,#7C3AED); }
-
-    /* FOOTER NOTICE */
-    .footer-notice {
-      position: relative; z-index: 1;
-      max-width: 1440px; margin: 0 auto;
-      padding: 0 1.25rem 3rem;
-    }
-    .notice-box {
-      display: flex; align-items: flex-start; gap: 1rem;
-      background: rgba(59,130,246,0.07);
-      border: 1px solid rgba(59,130,246,0.2);
-      border-radius: 16px; padding: 1.25rem 1.5rem;
-    }
-    .notice-box p { font-size: 0.85rem; color: var(--slate); line-height: 1.6; }
-
-    /* SCROLL REVEAL */
-    .reveal {
-      opacity: 0; transform: translateY(24px);
-      transition: opacity 0.55s ease, transform 0.55s ease;
-    }
-    .reveal.visible { opacity: 1; transform: none; }
-
-    /* RESPONSIVE */
-    @media (max-width: 1100px) {
-      .bento-admin { grid-template-columns: repeat(3, 1fr); }
-    }
-    @media (max-width: 900px) {
-      .bento-front, .bento-ops, .bento-reports { grid-template-columns: repeat(2, 1fr); }
-      .bento-admin { grid-template-columns: repeat(2, 1fr); }
-      .bento-front .card-wide  { grid-column: 1 / -1; grid-row: auto; }
-      .bento-admin .card-w2    { grid-column: 1 / -1; }
-      .bento-reports .card-tall{ grid-row: auto; }
-
-      .topbar-inner { padding: 0.75rem 1rem; }
-      .mobile-menu-btn { display: inline-flex; }
-      .topbar-status { display: none; }
-
-      .pill-nav {
-        position: fixed;
-        top: 0;
-        right: 0;
-        z-index: 150;
-        width: min(84vw, 320px);
-        height: 100dvh;
-        padding: calc(1rem + env(safe-area-inset-top, 0px)) 0.8rem calc(1rem + env(safe-area-inset-bottom, 0px));
-        background: rgba(6,13,28,0.98);
-        border-left: 1px solid rgba(245,158,11,0.2);
-        box-shadow: -12px 0 35px rgba(0,0,0,0.45);
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        justify-content: flex-start;
-        gap: 0.6rem;
-        transform: translateX(105%);
-        opacity: 0;
-        pointer-events: none;
-      }
-      .pill {
-        width: 100%;
-        justify-content: flex-start;
-        min-height: 44px;
-        font-size: 0.85rem;
-      }
-      body.mobile-nav-open .pill-nav {
-        transform: translateX(0);
-        opacity: 1;
-        pointer-events: auto;
-      }
-      body.mobile-nav-open .mobile-overlay {
-        opacity: 1;
-        pointer-events: auto;
-      }
-      .fab-dock { display: flex; }
-    }
-    @media (max-width: 580px) {
-      .bento-front, .bento-ops, .bento-admin, .bento-reports, .bento-otros { grid-template-columns: 1fr; }
-      .hero { padding: 2rem 1rem 1.25rem; }
-      .hero-sub { font-size: 0.92rem; }
-      .bc { padding: 1.1rem; border-radius: 16px; }
-      .bc-title { font-size: 0.95rem; }
-      .bc-desc { font-size: 0.8rem; line-height: 1.5; }
-      .bc-btn { min-height: 40px; }
-      .brand-text .main { font-size: 0.98rem; }
-      .brand-text .sub { font-size: 0.65rem; }
-    }
-
-    /* SCROLLBAR */
-    ::-webkit-scrollbar { width: 10px; }
-    ::-webkit-scrollbar-track { background: var(--ink); }
-    ::-webkit-scrollbar-thumb { background: linear-gradient(var(--amber), var(--red)); border-radius: 5px; border: 2px solid var(--ink); }
   </style>
 </head>
 <body>
-
-  <div class="bg-glow"></div>
-  <div class="bg-grid"></div>
-
-  <!-- TOPBAR -->
-  <nav class="topbar">
-    <div class="topbar-inner">
-      <a href="master.html" class="brand">
-        <div class="brand-icon">🍔</div>
-        <div class="brand-text">
-          <div class="main">SR &amp; SRA <span class="highlight">BURGER</span></div>
-          <div class="sub">Mission Control Dashboard</div>
-        </div>
+  <main class="mc">
+    <section class="mc-head">
+      <div>
+        <h1>Centro de Control</h1>
+        <div class="mc-date" id="mc-date"></div>
+      </div>
+      <a class="mc-service" id="mc-service" href="admin.html" title="Abrir o cerrar el servicio en Menú y servicio">
+        <span class="dot" aria-hidden="true"></span><span id="mc-service-text">Revisando servicio…</span>
       </a>
-      <div class="topbar-status">
-        <span class="dot"></span>
-        Sistema activo
-      </div>
-      <button id="mobile-menu-btn" class="mobile-menu-btn" type="button" aria-label="Abrir menu rapido">
-        <i class="fas fa-bars"></i> Menu
-      </button>
-    </div>
-  </nav>
+    </section>
 
-  <div id="mobile-overlay" class="mobile-overlay" aria-hidden="true"></div>
+    <!-- Resumen de hoy (en tiempo real) -->
+    <section class="mc-kpis" aria-label="Resumen de hoy">
+      <a class="mc-kpi" href="controldeenvios.html">
+        <div class="mc-kpi-label">En curso</div>
+        <div class="mc-kpi-value is-loading" id="kpi-active">0</div>
+        <div class="mc-kpi-hint">pedidos sin entregar</div>
+      </a>
+      <a class="mc-kpi" href="Historialdepedidos.html">
+        <div class="mc-kpi-label">Pedidos hoy</div>
+        <div class="mc-kpi-value is-loading" id="kpi-orders">0</div>
+        <div class="mc-kpi-hint" id="kpi-orders-hint">&nbsp;</div>
+      </a>
+      <a class="mc-kpi" href="Ganancias.html">
+        <div class="mc-kpi-label">Ventas hoy</div>
+        <div class="mc-kpi-value is-loading" id="kpi-sales" style="color:#86EFAC">$0</div>
+        <div class="mc-kpi-hint">sin cancelados</div>
+      </a>
+      <a class="mc-kpi" href="data.html">
+        <div class="mc-kpi-label">Ticket promedio</div>
+        <div class="mc-kpi-value is-loading" id="kpi-avg" style="color:#FDE68A">$0</div>
+        <div class="mc-kpi-hint">de hoy</div>
+      </a>
+    </section>
 
-  <!-- QUICK PILLS -->
-  <div class="pill-nav">
-    <a href="#sec-front"   class="pill"><i class="fas fa-store fa-xs"></i> Clientes</a>
-    <a href="#sec-ops"     class="pill"><i class="fas fa-fire-burner fa-xs"></i> Operación</a>
-    <a href="#sec-admin"   class="pill"><i class="fas fa-sliders fa-xs"></i> Administración</a>
-    <a href="#sec-reports" class="pill"><i class="fas fa-chart-line fa-xs"></i> Reportes</a>
-    <a href="#sec-otros"   class="pill"><i class="fas fa-wrench fa-xs"></i> Utilidades</a>
-  </div>
+    <!-- Acciones rápidas -->
+    <nav class="mc-actions" aria-label="Acciones rápidas">
+      <a class="mc-action green" href="pedido-manual.html"><i class="fa-solid fa-plus"></i> Nuevo pedido</a>
+      <a class="mc-action blue" href="controldeenvios.html"><i class="fa-solid fa-motorcycle"></i> Envíos</a>
+      <a class="mc-action teal" href="notifi.html"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
+      <a class="mc-action amber" href="clientes.html"><i class="fa-solid fa-users"></i> Clientes</a>
+    </nav>
 
-  <!-- HERO -->
-  <header class="hero reveal">
-    <div class="hero-eyebrow"><i class="fas fa-satellite-dish"></i> Centro de Control Central</div>
-    <h1 class="hero-title">Tu HQ de Burger</h1>
-    <p class="hero-sub">Todos los módulos del sistema en un solo lugar — cocina, ventas, clientes y reportes.</p>
-  </header>
-
-  <!-- BENTO CONTENT -->
-  <main class="bento-wrap">
-
-    <!-- â•â• SECCIÃ“N 1: CLIENTES / FRONT â•â• -->
-    <section id="sec-front">
-      <div class="section-label reveal">
-        <i class="fas fa-users"></i> Experiencia del cliente
-      </div>
-      <div class="bento bento-front">
-
-        <!-- Web / MenÃº â€” FEATURED WIDE -->
-        <div class="bc bc-featured cat-front card-wide reveal" onclick="window.open('paginaburger.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-store"></i></div>
-          </div>
-          <div class="bc-title">Web / Menú Principal</div>
-          <div class="bc-desc">Página que ven tus clientes: navegan el menú, arman su pedido y lo envían. La vitrina digital del negocio.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">paginaburger.html</span>
-            <a href="paginaburger.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">
-              Abrir <i class="fas fa-arrow-right"></i>
-            </a>
-          </div>
-        </div>
-
-        <!-- Mi cuenta -->
-        <div class="bc cat-client reveal" onclick="window.open('cliente.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-user-circle"></i></div>
-          </div>
-          <div class="bc-title">Mi Cuenta</div>
-          <div class="bc-desc">Registro e inicio de sesión del cliente: puntos, dirección e historial de compras.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">cliente.html</span>
-            <a href="cliente.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Rastrear -->
-        <div class="bc cat-track reveal" onclick="window.open('tuenvio.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-truck-fast"></i></div>
-          </div>
-          <div class="bc-title">Rastrear Pedido</div>
-          <div class="bc-desc">Estado de la orden en tiempo real con número de pedido. El cliente sabe exactamente dónde está su burger.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">tuenvio.html</span>
-            <a href="tuenvio.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
+    <section class="mc-section">
+      <h2 class="mc-section-title"><i class="fa-solid fa-fire-burner"></i> Operación</h2>
+      <div class="mc-grid">
+        <a class="mc-card" href="pedido-manual.html"><span class="mc-icon i-green"><i class="fa-solid fa-clipboard-check"></i></span><span><span class="mc-card-title">Pedidos</span><span class="mc-card-desc">Captura pedidos de mostrador, teléfono o WhatsApp.</span></span></a>
+        <a class="mc-card" href="controldeenvios.html"><span class="mc-icon i-blue"><i class="fa-solid fa-motorcycle"></i></span><span><span class="mc-card-title">Control de envíos</span><span class="mc-card-desc">Pedidos en curso: cocina, en camino y entregado.</span></span></a>
+        <a class="mc-card" href="repartidor.html"><span class="mc-icon i-violet"><i class="fa-solid fa-route"></i></span><span><span class="mc-card-title">Repartidor</span><span class="mc-card-desc">Vista móvil con ruta a Maps y mensaje al cliente.</span></span></a>
+        <a class="mc-card" href="notifi.html"><span class="mc-icon i-teal"><i class="fa-brands fa-whatsapp"></i></span><span><span class="mc-card-title">WhatsApp</span><span class="mc-card-desc">Conexión, grupos de cocina/repartidores y avisos automáticos.</span></span></a>
+        <a class="mc-card" href="botconf.html"><span class="mc-icon i-slate"><i class="fa-solid fa-robot"></i></span><span><span class="mc-card-title">Bot / IA</span><span class="mc-card-desc">Instrucciones del asistente que responde a los clientes.</span></span></a>
       </div>
     </section>
 
-    <!-- â•â• SECCIÃ“N 2: OPERACIÃ“N â•â• -->
-    <section id="sec-ops">
-      <div class="section-label reveal">
-        <i class="fas fa-fire-burner"></i> Operación del día a día
-      </div>
-      <div class="bento bento-ops">
-
-        <!-- Control de envÃ­os -->
-        <div class="bc cat-ops-main reveal" onclick="window.open('controldeenvios.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-clipboard-list"></i></div>
-          </div>
-          <div class="bc-title">Control de Envíos</div>
-          <div class="bc-desc">Panel operativo en tiempo real: órdenes por estado, cocina, en camino y entregado.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">controldeenvios.html</span>
-            <a href="controldeenvios.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Repartidor -->
-        <div class="bc cat-ops-del reveal" onclick="window.open('repartidor.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-motorcycle"></i></div>
-          </div>
-          <div class="bc-title">Repartidor</div>
-          <div class="bc-desc">Vista mobile para entregas: pedidos listos, ruta a Maps y mensaje rápido al cliente.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">repartidor.html</span>
-            <a href="repartidor.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Pedido manual -->
-        <div class="bc cat-ops-man reveal" onclick="window.open('pedido-manual.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-clipboard-check"></i></div>
-          </div>
-          <div class="bc-title">Pedido Manual</div>
-          <div class="bc-desc">Captura rápida de pedidos en mostrador o teléfono, con asistente IA incluido.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">pedido-manual.html</span>
-            <a href="pedido-manual.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
+    <section class="mc-section">
+      <h2 class="mc-section-title"><i class="fa-solid fa-users"></i> Clientes</h2>
+      <div class="mc-grid">
+        <a class="mc-card" href="clientes.html"><span class="mc-icon i-amber"><i class="fa-solid fa-users"></i></span><span><span class="mc-card-title">Clientes y puntos</span><span class="mc-card-desc">Todos los clientes en una lista: cuentas, puntos, compras y datos para Pedido manual.</span></span></a>
+        <a class="mc-card" href="Codigos.html"><span class="mc-icon i-rose"><i class="fa-solid fa-ticket"></i></span><span><span class="mc-card-title">Códigos de descuento</span><span class="mc-card-desc">Cupones con descuento fijo que se aplican en el checkout.</span></span></a>
+        <a class="mc-card" href="Publicidad.html"><span class="mc-icon i-orange"><i class="fa-solid fa-bullhorn"></i></span><span><span class="mc-card-title">Publicidad</span><span class="mc-card-desc">Promociones por WhatsApp a tus clientes.</span></span></a>
       </div>
     </section>
 
-    <!-- â•â• SECCIÃ“N 3: ADMINISTRACIÃ“N â•â• -->
-    <section id="sec-admin">
-      <div class="section-label reveal">
-        <i class="fas fa-sliders"></i> Administración y configuración
-      </div>
-      <div class="bento bento-admin">
-
-        <!-- Panel Admin â€” wide -->
-        <div class="bc cat-admin card-w2 reveal" onclick="window.open('admin.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-shield-halved"></i></div>
-          </div>
-          <div class="bc-title">Panel de Administración</div>
-          <div class="bc-desc">Control total del negocio: activar/desactivar servicio, ocultar productos, ajustes generales y configuración del sistema.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">admin.html</span>
-            <a href="admin.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- ConfiguraciÃ³n -->
-        <div class="bc cat-config reveal" onclick="window.open('configuracion.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-gear"></i></div>
-          </div>
-          <div class="bc-title">Configuración</div>
-          <div class="bc-desc">Ajustes avanzados: horarios, zonas de entrega y parámetros del negocio.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">configuracion.html</span>
-            <a href="configuracion.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Clientes ADMIN -->
-        <div class="bc cat-clients-a reveal" onclick="window.open('clientes-admin.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-users-gear"></i></div>
-            <span class="bc-badge">ADMIN</span>
-          </div>
-          <div class="bc-title">Clientes (Admin)</div>
-          <div class="bc-desc">Clientes registrados con Firebase Auth: datos, puntos e historial. Requiere contraseña de admin.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">clientes-admin.html</span>
-            <a href="clientes-admin.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Clientes manual -->
-        <div class="bc cat-clients-m reveal" onclick="window.open('clientes.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-address-book"></i></div>
-          </div>
-          <div class="bc-title">Clientes (Manual)</div>
-          <div class="bc-desc">Gestión rápida de clientes guardados manualmente: lista Firebase, importar y exportar.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">clientes.html</span>
-            <a href="clientes.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Códigos de descuento -->
-        <div class="bc cat-codes reveal" onclick="window.open('Codigos.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-tag"></i></div>
-          </div>
-          <div class="bc-title">Códigos de Descuento</div>
-          <div class="bc-desc">Crea y gestiona cupones con descuento fijo en MXN. Se aplican automáticamente en el checkout del cliente.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">Codigos.html</span>
-            <a href="Codigos.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Productos -->
-        <div class="bc cat-products reveal" onclick="window.open('Productos.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-burger"></i></div>
-          </div>
-          <div class="bc-title">Productos y Costos</div>
-          <div class="bc-desc">Catálogo del menú con costos internos de producción por producto.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">Productos.html</span>
-            <a href="Productos.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Ingredientes -->
-        <div class="bc cat-ingred reveal" onclick="window.open('ingredientes.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-boxes-stacked"></i></div>
-          </div>
-          <div class="bc-title">Ingredientes</div>
-          <div class="bc-desc">Alta y edición de ingredientes: costo por unidad, exportación e importación JSON.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">ingredientes.html</span>
-            <a href="ingredientes.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Inventario â€” wide -->
-        <div class="bc cat-inv card-w2 reveal" onclick="window.open('inventario.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-warehouse"></i></div>
-            <span class="bc-badge">FIREBASE</span>
-          </div>
-          <div class="bc-title">Inventario Dinámico</div>
-          <div class="bc-desc">Stock en tiempo real vinculado a ventas. Descuento automático por recetas inteligentes — nunca más contar a mano.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">inventario.html</span>
-            <a href="inventario.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- ImÃ¡genes -->
-        <div class="bc cat-images reveal" onclick="window.open('admin-burger-images.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-images"></i></div>
-          </div>
-          <div class="bc-title">Imágenes del Menú</div>
-          <div class="bc-desc">Define y reordena las fotos que aparecen en la página principal del cliente.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">admin-burger-images.html</span>
-            <a href="admin-burger-images.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
+    <section class="mc-section">
+      <h2 class="mc-section-title"><i class="fa-solid fa-burger"></i> Menú, costos e inventario</h2>
+      <div class="mc-grid">
+        <a class="mc-card" href="admin.html"><span class="mc-icon i-green"><i class="fa-solid fa-sliders"></i></span><span><span class="mc-card-title">Menú y servicio</span><span class="mc-card-desc">Abrir/cerrar servicio, precios, productos visibles e imágenes.</span></span></a>
+        <a class="mc-card" href="Productos.html"><span class="mc-icon i-amber"><i class="fa-solid fa-burger"></i></span><span><span class="mc-card-title">Productos y costos</span><span class="mc-card-desc">Recetas por producto y costo de producción.</span></span></a>
+        <a class="mc-card" href="ingredientes.html"><span class="mc-icon i-teal"><i class="fa-solid fa-carrot"></i></span><span><span class="mc-card-title">Ingredientes</span><span class="mc-card-desc">Precio por paquete y costo por unidad de cada insumo.</span></span></a>
+        <a class="mc-card" href="inventario.html"><span class="mc-icon i-blue"><i class="fa-solid fa-boxes-stacked"></i></span><span><span class="mc-card-title">Inventario</span><span class="mc-card-desc">Stock en tiempo real; se descuenta solo al entregar pedidos.</span></span></a>
+        <a class="mc-card" href="admin-burger-images.html"><span class="mc-icon i-violet"><i class="fa-solid fa-images"></i></span><span><span class="mc-card-title">Imágenes del menú</span><span class="mc-card-desc">Fotos y orden de la página principal.</span></span></a>
       </div>
     </section>
 
-    <!-- â•â• SECCIÃ“N 4: REPORTES â•â• -->
-    <section id="sec-reports">
-      <div class="section-label reveal">
-        <i class="fas fa-chart-line"></i> Reportes y análisis
-      </div>
-      <div class="bento bento-reports">
-
-        <!-- EstadÃ­sticas â€” tall -->
-        <div class="bc cat-stats card-tall reveal" onclick="window.open('data.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-chart-column"></i></div>
-          </div>
-          <div class="bc-title">Panel de Estadísticas</div>
-          <div class="bc-desc">KPIs y gráficos de ventas (delivery y pickup) con filtros por fechas. Tendencias y comparativas al instante.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">data.html</span>
-            <a href="data.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Historial -->
-        <div class="bc cat-hist reveal" onclick="window.open('Historialdepedidos.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-receipt"></i></div>
-          </div>
-          <div class="bc-title">Historial de Pedidos</div>
-          <div class="bc-desc">Consulta y seguimiento de todas las órdenes pasadas con filtros de búsqueda.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">Historialdepedidos.html</span>
-            <a href="Historialdepedidos.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Ganancias -->
-        <div class="bc cat-profits reveal" onclick="window.open('Ganancias.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-sack-dollar"></i></div>
-          </div>
-          <div class="bc-title">Ganancias</div>
-          <div class="bc-desc">Resumen diario de ventas, costos de producción y utilidad aproximada del negocio.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">Ganancias.html</span>
-            <a href="Ganancias.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Items vendidos -->
-        <div class="bc cat-items reveal" onclick="window.open('itemsvendidos.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-chart-pie"></i></div>
-          </div>
-          <div class="bc-title">Ítems Vendidos</div>
-          <div class="bc-desc">Hamburguesas, boneles, combos y papas vendidas por rango de fechas con ranking.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">itemsvendidos.html</span>
-            <a href="itemsvendidos.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Insumos gastados -->
-        <div class="bc cat-insum reveal" onclick="window.open('insumosgastados.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-box-open"></i></div>
-          </div>
-          <div class="bc-title">Insumos Gastados</div>
-          <div class="bc-desc">Suma ingredientes consumidos basándose en ventas y recetas. Día, semana, mes o rango personalizado.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">insumosgastados.html</span>
-            <a href="insumosgastados.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
+    <section class="mc-section">
+      <h2 class="mc-section-title"><i class="fa-solid fa-chart-line"></i> Reportes</h2>
+      <div class="mc-grid">
+        <a class="mc-card" href="data.html"><span class="mc-icon i-blue"><i class="fa-solid fa-chart-line"></i></span><span><span class="mc-card-title">Estadísticas</span><span class="mc-card-desc">Ventas, márgenes y tendencias por fechas.</span></span></a>
+        <a class="mc-card" href="Ganancias.html"><span class="mc-icon i-green"><i class="fa-solid fa-sack-dollar"></i></span><span><span class="mc-card-title">Ganancias</span><span class="mc-card-desc">Ventas, costo de producción y utilidad por día.</span></span></a>
+        <a class="mc-card" href="itemsvendidos.html"><span class="mc-icon i-amber"><i class="fa-solid fa-ranking-star"></i></span><span><span class="mc-card-title">Ítems vendidos</span><span class="mc-card-desc">Ranking de productos por rango de fechas.</span></span></a>
+        <a class="mc-card" href="insumosgastados.html"><span class="mc-icon i-orange"><i class="fa-solid fa-fire"></i></span><span><span class="mc-card-title">Insumos gastados</span><span class="mc-card-desc">Ingredientes consumidos según ventas y recetas.</span></span></a>
+        <a class="mc-card" href="Historialdepedidos.html"><span class="mc-icon i-slate"><i class="fa-solid fa-clock-rotate-left"></i></span><span><span class="mc-card-title">Historial</span><span class="mc-card-desc">Todos los pedidos con búsqueda y filtros.</span></span></a>
       </div>
     </section>
 
-    <!-- â•â• SECCIÃ“N 5: UTILIDADES â•â• -->
-    <section id="sec-otros">
-      <div class="section-label reveal">
-        <i class="fas fa-wrench"></i> Utilidades
-      </div>
-      <div class="bento bento-otros">
-
-        <div class="bc cat-ideas reveal" onclick="window.open('ideas.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-lightbulb"></i></div>
-          </div>
-          <div class="bc-title">Ideas / Pruebas</div>
-          <div class="bc-desc">Página auxiliar para prototipos, notas e ideas del proyecto en desarrollo.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">ideas.html</span>
-            <a href="ideas.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Notificaciones WhatsApp -->
-        <div class="bc cat-notifi reveal" onclick="window.open('notifi.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fab fa-whatsapp"></i></div>
-          </div>
-          <div class="bc-title">Notificaciones WhatsApp</div>
-          <div class="bc-desc">Gestión del bot de WhatsApp: estado de conexión, mensajes automáticos y configuración de notificaciones a clientes.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">notifi.html</span>
-            <a href="notifi.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
-        <!-- Migración Multi-Tenant -->
-        <div class="bc cat-migra reveal" onclick="window.open('migracion.html','_blank')">
-          <div class="bc-head">
-            <div class="bc-icon"><i class="fas fa-database"></i></div>
-            <span class="bc-badge">DEV</span>
-          </div>
-          <div class="bc-title">Migración Multi-Tenant</div>
-          <div class="bc-desc">Herramienta de migración de datos para estructura multi-tenant de Firebase. Solo para uso en desarrollo.</div>
-          <div class="bc-foot">
-            <span class="bc-filename">migracion.html</span>
-            <a href="migracion.html" target="_blank" rel="noopener" class="bc-btn" onclick="event.stopPropagation()">Abrir <i class="fas fa-arrow-right"></i></a>
-          </div>
-        </div>
-
+    <section class="mc-section">
+      <h2 class="mc-section-title"><i class="fa-solid fa-store"></i> Lo que ven tus clientes</h2>
+      <div class="mc-grid">
+        <a class="mc-card" href="paginaburger.html" target="_blank" rel="noopener"><span class="mc-icon i-amber"><i class="fa-solid fa-store"></i></span><span><span class="mc-card-title">Página web <i class="fa-solid fa-arrow-up-right-from-square ext"></i></span><span class="mc-card-desc">El menú donde los clientes arman y envían su pedido.</span></span></a>
+        <a class="mc-card" href="cliente.html" target="_blank" rel="noopener"><span class="mc-icon i-blue"><i class="fa-solid fa-circle-user"></i></span><span><span class="mc-card-title">Mi cuenta <i class="fa-solid fa-arrow-up-right-from-square ext"></i></span><span class="mc-card-desc">Registro del cliente, sus puntos e historial.</span></span></a>
+        <a class="mc-card" href="tuenvio.html" target="_blank" rel="noopener"><span class="mc-icon i-green"><i class="fa-solid fa-truck-fast"></i></span><span><span class="mc-card-title">Rastrear pedido <i class="fa-solid fa-arrow-up-right-from-square ext"></i></span><span class="mc-card-desc">Estado del pedido en tiempo real.</span></span></a>
       </div>
     </section>
 
+    <details class="mc-more">
+      <summary><i class="fa-solid fa-chevron-right"></i> Ajustes y utilidades</summary>
+      <div class="mc-grid" style="margin-top:10px">
+        <a class="mc-card" href="configuracion.html"><span class="mc-icon i-slate"><i class="fa-solid fa-gear"></i></span><span><span class="mc-card-title">Configuración</span><span class="mc-card-desc">Datos del negocio, horarios y zonas de entrega.</span></span></a>
+        <a class="mc-card" href="ideas.html"><span class="mc-icon i-slate"><i class="fa-solid fa-lightbulb"></i></span><span><span class="mc-card-title">Ideas / pruebas</span><span class="mc-card-desc">Notas y prototipos.</span></span></a>
+        <a class="mc-card" href="migracion.html"><span class="mc-icon i-slate"><i class="fa-solid fa-database"></i></span><span><span class="mc-card-title">Migración</span><span class="mc-card-desc">Herramienta de datos (solo desarrollo).</span></span></a>
+      </div>
+    </details>
   </main>
 
-  <!-- FOOTER -->
-  <footer class="footer-notice">
-    <div class="notice-box">
-      <i class="fas fa-circle-info" style="color:#3B82F6;font-size:1.1rem;margin-top:2px;flex-shrink:0;"></i>
-      <div>
-        <p style="font-weight:700;color:#E2E8F0;margin-bottom:0.2rem;">Nota</p>
-        <p>Todos los accesos se abren en una pestaña nueva. Si alguna página no carga, verifica que el servidor esté corriendo correctamente.</p>
-      </div>
-    </div>
-  </footer>
+  <script type="module">
+    // Resumen de hoy en tiempo real. Firebase se carga después del primer pintado
+    // para que el Centro de Control aparezca al instante.
+    const byId = (id) => document.getElementById(id);
+    const money = (n) => {
+      try { return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(Number(n || 0)); }
+      catch (_) { return '$' + Math.round(Number(n || 0)); }
+    };
+    try {
+      const d = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+      byId('mc-date').textContent = d.charAt(0).toUpperCase() + d.slice(1);
+    } catch (_) {}
 
-  <div class="fab-dock" aria-label="Accesos rapidos">
-    <a class="fab-link" href="controldeenvios.html" title="Envíos"><i class="fas fa-motorcycle"></i></a>
-    <a class="fab-link" href="pedido-manual.html" title="Pedido Manual"><i class="fas fa-clipboard-check"></i></a>
-    <a class="fab-link" href="notifi.html" title="Notifi"><i class="fab fa-whatsapp"></i></a>
-  </div>
+    const setValue = (id, text) => { const el = byId(id); el.textContent = text; el.classList.remove('is-loading'); };
+    const isCancelled = (o) => !!(o.canceled || o.cancelled) || String(o.status || '').toLowerCase().includes('cancel');
+    const unsubs = [];
 
-  <script>
-    // Scroll reveal
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((en, i) => {
-        if (en.isIntersecting) {
-          setTimeout(() => en.target.classList.add('visible'), i * 40);
-        }
-      });
-    }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
-    document.querySelectorAll('.reveal').forEach(el => io.observe(el));
-
-    // Stagger cards inside each bento section
-    document.querySelectorAll('.bento').forEach(grid => {
-      grid.querySelectorAll('.bc').forEach((card, i) => {
-        card.style.transitionDelay = `${i * 55}ms`;
-      });
-    });
-
-    // Active pill on scroll
-    const sections = document.querySelectorAll('section[id]');
-    const pills    = document.querySelectorAll('.pill');
-    const pillObs  = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          pills.forEach(p => p.classList.remove('active'));
-          const match = document.querySelector(`.pill[href="#${entry.target.id}"]`);
-          if (match) match.classList.add('active');
-        }
-      });
-    }, { threshold: 0.4 });
-    sections.forEach(s => pillObs.observe(s));
-
-    // Smooth scroll pills
-    document.querySelectorAll('.pill').forEach(pill => {
-      pill.addEventListener('click', e => {
-        e.preventDefault();
-        const target = document.querySelector(pill.getAttribute('href'));
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        document.body.classList.remove('mobile-nav-open');
-      });
-    });
-
-    // 3-D tilt on hover
-    document.querySelectorAll('.bc').forEach(card => {
-      card.addEventListener('mousemove', e => {
-        const r  = card.getBoundingClientRect();
-        const rx = ((e.clientY - r.top  - r.height / 2) / (r.height / 2)) * 5;
-        const ry = ((r.width  / 2 - (e.clientX - r.left)) / (r.width  / 2)) * 5;
-        card.style.transform = `translateY(-6px) scale(1.015) perspective(800px) rotateX(${rx}deg) rotateY(${ry}deg)`;
-      });
-      card.addEventListener('mouseleave', () => { card.style.transform = ''; });
-    });
-
-    // Mobile menu toggle
-    const menuBtn = document.getElementById('mobile-menu-btn');
-    const overlay = document.getElementById('mobile-overlay');
-    const closeMobileMenu = () => document.body.classList.remove('mobile-nav-open');
-
-    if (menuBtn) {
-      menuBtn.addEventListener('click', () => {
-        document.body.classList.toggle('mobile-nav-open');
-      });
-    }
-    if (overlay) {
-      overlay.addEventListener('click', closeMobileMenu);
+    async function waitFor(check, ms = 10000) {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) { const v = check(); if (v) return v; await new Promise((r) => setTimeout(r, 80)); }
+      return null;
     }
 
-    document.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') closeMobileMenu();
-    });
+    async function start() {
+      try {
+        await import('./js/firebase-config.js');
+      } catch (e) {
+        console.warn('[Centro de Control] Firebase no disponible:', e);
+        byId('mc-service-text').textContent = 'Sin conexión';
+        return;
+      }
+      const om = await waitFor(() => window.firebaseOrderManager);
+      if (!om) return;
 
-    window.addEventListener('resize', () => {
-      if (window.innerWidth > 900) closeMobileMenu();
-    });
+      // Pedidos en curso (mismo criterio que Control de envíos)
+      if (typeof om.onActiveOrdersChange === 'function') {
+        unsubs.push(om.onActiveOrdersChange((list) => setValue('kpi-active', String(list.filter((o) => !isCancelled(o)).length))));
+      }
+
+      // Pedidos de hoy
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (typeof om.onOrdersSinceChange === 'function') {
+        unsubs.push(om.onOrdersSinceChange(today, (list) => {
+          const valid = list.filter((o) => !isCancelled(o));
+          const sales = valid.reduce((s, o) => s + (Number(o.total) || 0), 0);
+          const delivered = valid.filter((o) => String(o.status || '').toLowerCase() === 'delivered').length;
+          setValue('kpi-orders', String(valid.length));
+          byId('kpi-orders-hint').textContent = `${delivered} entregado(s)`;
+          setValue('kpi-sales', money(sales));
+          setValue('kpi-avg', valid.length ? money(sales / valid.length) : '$0');
+        }));
+      }
+
+      // Estado del servicio
+      try {
+        const mgr = await waitFor(() => window.firebaseManager);
+        const settings = mgr ? await mgr.getSettings() : null;
+        const open = !settings || settings.serviceActive !== false;
+        const pill = byId('mc-service');
+        pill.classList.add(open ? 'is-open' : 'is-closed');
+        byId('mc-service-text').textContent = open ? 'Servicio abierto' : 'Servicio cerrado';
+      } catch (e) {
+        byId('mc-service-text').textContent = 'Servicio: sin datos';
+      }
+    }
+
+    const kick = () => start();
+    if ('requestIdleCallback' in window) requestIdleCallback(kick, { timeout: 1200 });
+    else setTimeout(kick, 200);
+
+    window.addEventListener('pagehide', () => unsubs.forEach((u) => { try { u(); } catch (_) {} }));
   </script>
 </body>
 </html>
