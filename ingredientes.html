@@ -373,10 +373,14 @@
           const remoteList = Array.isArray(settings?.[FIREBASE_SETTINGS_KEY]) ? settings[FIREBASE_SETTINGS_KEY] : [];
           const remoteParsed = remoteList.map(parseIngredientRecord).filter(Boolean);
 
-          // Recuperación: si Firebase quedó vacío pero este dispositivo tiene el catálogo
-          // guardado, se sube la copia local en lugar de volver a la lista inicial.
+          // Recuperación: si Firebase quedó vacío (o solo tiene la lista inicial que otro
+          // dispositivo cargó y nadie ha editado) pero este dispositivo tiene su catálogo
+          // guardado, se sube la copia local en lugar de quedarse con la lista inicial.
           const localCached = load();
-          if (!remoteParsed.length && localCached.length) {
+          const remoteIsUntouchedSeed = remoteParsed.length > 0
+            && Boolean(settings?.ingredientsSeedAppliedAt)
+            && !settings?.ingredientsCatalogUpdatedAt;
+          if (localCached.length && (!remoteParsed.length || remoteIsUntouchedSeed)) {
             ingredients = localCached;
             await window.firebaseManager.saveSettings({
               [FIREBASE_SETTINGS_KEY]: localCached,
