@@ -50,7 +50,7 @@ const auth = getAuth(app);
 // ===================================================================
 // PUNTOS DE LEALTAD (1 punto por cada $10 del total)
 // Colecciones: clientes (puntos, creditedOrders), unique_phones (teléfono → uid), orders
-// Se acreditan automáticamente cuando el pedido se marca como ENTREGADO.
+// Se acreditan automáticamente cuando el pedido se marca como PAGADO o ENTREGADO (lo que pase primero).
 // Es idempotente: cada pedido suma puntos una sola vez (creditedOrders + pointsCredited).
 // ===================================================================
 function phoneVariants(raw) {
@@ -139,14 +139,14 @@ async function creditOrderPointsOnce(orderId, orderData) {
     });
 }
 
-// Acredita todos los pedidos entregados que quedaron pendientes (histórico o entregados desde otro lado)
+// Acredita todos los pedidos cobrados o entregados que quedaron pendientes (histórico o marcados desde otro lado)
 async function creditPendingOrderPoints() {
     const result = { checked: 0, credited: 0, points: 0, noClient: 0 };
     const q = query(collection(db, 'orders'), where('pointsCredited', '==', false));
     const snap = await getDocs(q);
     for (const d of snap.docs) {
         const o = d.data() || {};
-        if (String(o.status || '').toLowerCase() !== 'delivered') continue;
+        if (String(o.status || '').toLowerCase() !== 'delivered' && o.paid !== true) continue;
         if (o.pointsSkipReason === 'no_client') continue;
         result.checked++;
         try {
@@ -540,7 +540,7 @@ class FirebaseOrderManager {
             const rand = Math.floor(Math.random() * 900) + 100; // 100-999
             const orderNumber = `${yyyy}${mm}${dd}-${rand}`;
 
-            // Calcular puntos (se acreditan automáticamente al entregar el pedido)
+            // Calcular puntos (se acreditan automáticamente al cobrar o entregar el pedido)
             const totalNumber = typeof orderData.total === 'number' ? orderData.total : Number(orderData.total || 0);
             const pointsEarned = Math.max(0, Math.floor(totalNumber / 10));
 
@@ -556,7 +556,7 @@ class FirebaseOrderManager {
                 onWaySent: false,
                 arrivedSent: false,
                 paid: false,
-                // Puntos: se guardan como referencia y se acreditan al entregar (idempotente)
+                // Puntos: se guardan como referencia y se acreditan al cobrar o entregar (idempotente)
                 pointsEarned,
                 pointsCredited: false,
                 pointsAdded: 0,
@@ -566,7 +566,7 @@ class FirebaseOrderManager {
             const docRef = await addDoc(this.ordersCollection, cleanedOrder);
             console.log('✅ Pedido agregado con ID: ', docRef.id);
 
-            // Los puntos se acreditan automáticamente al marcar el pedido como ENTREGADO
+            // Los puntos se acreditan automáticamente al marcar el pedido como PAGADO o ENTREGADO
             // (ver updateOrder → creditOrderPointsOnce).
 
             // El descuento de inventario se realiza al ENTREGAR el pedido, no al crearlo.
@@ -748,14 +748,18 @@ class FirebaseOrderManager {
             const orderRef = doc(db, 'orders', orderId);
             await updateDoc(orderRef, updateData);
             console.log('Pedido actualizado correctamente');
+            const result = { ok: true, pointsAdded: 0 };
 
-            // ── Puntos de lealtad al entregar (no bloquea si falla) ──
-            if (String(updateData.status || '').toLowerCase() === 'delivered') {
+            // ── Puntos de lealtad al cobrar o al entregar, lo que pase primero (una sola vez; no bloquea si falla) ──
+            if (String(updateData.status || '').toLowerCase() === 'delivered' || updateData.paid === true) {
                 try {
                     const r = await creditOrderPointsOnce(orderId);
-                    if (r && r.added > 0) console.log(`⭐ +${r.added} puntos acreditados al cliente ${r.uid}`);
+                    if (r && r.added > 0) {
+                        result.pointsAdded = r.added;
+                        console.log(`⭐ +${r.added} puntos acreditados al cliente ${r.uid}`);
+                    }
                 } catch (ptsErr) {
-                    console.warn('⚠️ No se pudieron acreditar puntos al entregar:', ptsErr);
+                    console.warn('⚠️ No se pudieron acreditar puntos:', ptsErr);
                 }
             }
 
@@ -795,6 +799,7 @@ class FirebaseOrderManager {
                     } catch (_) {}
                 }
             }
+            return result;
         } catch (error) {
             console.error('Error actualizando pedido: ', error);
             throw error;

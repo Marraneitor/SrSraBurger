@@ -390,7 +390,7 @@
           <div>
             <div class="text-xs font-semibold uppercase tracking-wider text-amber-200/80">Puntos</div>
             <div class="text-3xl font-bold text-amber-300">${Number(a.puntos || 0).toLocaleString('es-MX')}</div>
-            <div class="text-xs text-slate-400 mt-1">1 punto por cada $10. Se suman solos al marcar el pedido como entregado.</div>
+            <div class="text-xs text-slate-400 mt-1">1 punto por cada $10. Se suman solos al marcar el pedido como pagado o entregado.</div>
           </div>
           <div class="flex flex-wrap gap-2">
             <button type="button" data-act="points-add" class="${btnCls} bg-emerald-600/80 hover:bg-emerald-600"><i class="fa-solid fa-plus"></i> Sumar</button>
@@ -452,8 +452,8 @@
           pts = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-900/50 text-emerald-300"><i class="fa-solid fa-check"></i> +${Number(o.pointsAdded || Math.floor(Number(o.total || 0) / 10))} pts</span>`;
         } else if (!r.account) {
           pts = '<span class="text-[11px] text-slate-500">sin cuenta</span>';
-        } else if (status !== 'delivered') {
-          pts = '<span class="text-[11px] text-slate-400">se acredita al entregar</span>';
+        } else if (status !== 'delivered' && o.paid !== true) {
+          pts = '<span class="text-[11px] text-slate-400">se acredita al cobrar o entregar</span>';
         } else {
           pts = `<button type="button" data-act="credit" data-order="${escapeHtml(o.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold bg-amber-900/60 text-amber-200 hover:bg-amber-600 hover:text-white active:scale-95 transition-all duration-200"><i class="fa-solid fa-coins"></i> Acreditar</button>`;
         }
@@ -668,7 +668,7 @@
         const res = await cm.creditPendingOrderPoints();
         el.textContent = res.credited > 0
           ? `Al día · +${res.points.toLocaleString('es-MX')} pts de ${res.credited} pedido(s) pendientes`
-          : 'Al día · se suman al entregar';
+          : 'Al día · se suman al cobrar o entregar';
       } catch (e) {
         console.warn('[Clientes] No se pudieron revisar puntos pendientes:', e);
         el.textContent = 'No se pudo revisar (sin conexión)';

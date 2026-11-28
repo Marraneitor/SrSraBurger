@@ -1448,14 +1448,14 @@
             const rawOrders = await manager.getClientOrders(uid, telefonoFallback || null);
             const allOrders = (Array.isArray(rawOrders) ? rawOrders : []);
 
-            // Acreditar puntos de pedidos ENTREGADOS que hayan quedado pendientes.
-            // Normalmente se acreditan solos al marcar "Entregado"; esto solo cubre huecos.
+            // Acreditar puntos de pedidos COBRADOS o ENTREGADOS que hayan quedado pendientes.
+            // Normalmente se acreditan solos al marcar "Pagado" o "Entregado"; esto solo cubre huecos.
             try {
               if (allOrders && allOrders.length && typeof manager.creditOrderPoints === 'function') {
                 let addedNow = 0;
                 for (const o of allOrders) {
                   if (!o || o.pointsCredited === true) continue;
-                  if (String(o.status || '').toLowerCase() !== 'delivered') continue;
+                  if (String(o.status || '').toLowerCase() !== 'delivered' && o.paid !== true) continue;
                   const r = await manager.creditOrderPoints(o.id);
                   addedNow += Number((r && r.added) || 0);
                 }
