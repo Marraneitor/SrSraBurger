@@ -1,12 +1,13 @@
 /**
  * sw.js — Service Worker · SR & SRA BURGER
- * SKILL-10: Cache estratégica para assets estáticos (Cache-First)
- *           y navegación HTML (Network-First con fallback).
+ * SKILL-10: Cache estratégica: scripts y estilos propios + navegación HTML
+ *           (Network-First con fallback, para que cada publicación se vea a la primera)
+ *           y CDN/fuentes (Cache-First).
  *
  * Versiona el cache incrementando CACHE_VERSION al desplegar cambios.
  */
 
-const CACHE_VERSION = 'sr-v9';
+const CACHE_VERSION = 'sr-v10';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const IMAGE_CACHE   = `${CACHE_VERSION}-images`;
 
@@ -69,7 +70,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Assets estáticos locales → Cache-First
+  // Scripts y estilos propios → Network-First: siempre la versión publicada
+  // (sin conexión se usa la copia guardada)
+  if (url.origin === self.location.origin && (request.destination === 'script' || request.destination === 'style')) {
+    event.respondWith(_networkFirst(request, STATIC_CACHE));
+    return;
+  }
+
+  // CDN y fuentes → Cache-First (sus URLs llevan versión fija)
   if (
     request.destination === 'script' ||
     request.destination === 'style' ||
